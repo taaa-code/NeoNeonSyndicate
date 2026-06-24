@@ -4,7 +4,7 @@
 -- ============================================
 
 local FactionModule = {}
-local GameData = require(script.Parent.Parent.Shared.GameData)
+local GameData = require(game:GetService("ReplicatedStorage").Shared.GameData)
 
 -- 勢力ごとのメンバーリスト
 local members = {

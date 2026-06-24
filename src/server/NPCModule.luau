@@ -6,7 +6,7 @@
 local NPCModule  = {}
 local Players    = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local GameData   = require(script.Parent.Parent.Shared.GameData)
+local GameData   = require(game:GetService("ReplicatedStorage").Shared.GameData)
 
 local npcFolder  = nil
 local aiConns    = {}

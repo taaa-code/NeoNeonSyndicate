@@ -5,7 +5,7 @@
 
 local MissionModule = {}
 local Players   = game:GetService("Players")
-local GameData  = require(script.Parent.Parent.Shared.GameData)
+local GameData  = require(game:GetService("ReplicatedStorage").Shared.GameData)
 
 -- 進行中ミッション { [userId] = { missionId, startTime, progress } }
 local activeMissions = {}

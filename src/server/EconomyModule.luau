@@ -6,7 +6,7 @@
 local EconomyModule  = {}
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players        = game:GetService("Players")
-local GameData       = require(script.Parent.Parent.Shared.GameData)
+local GameData       = require(game:GetService("ReplicatedStorage").Shared.GameData)
 
 -- ============================================
 -- 金額フォーマット（例：1234567 → ¥1,234,567）

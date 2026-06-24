@@ -8,12 +8,12 @@ local Players          = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService       = game:GetService("RunService")
 
-local GameData         = require(script.Parent.Parent.Shared.GameData)
-local FactionModule    = require(script.Parent.FactionModule)
-local MapModule        = require(script.Parent.MapModule)
-local NPCModule        = require(script.Parent.NPCModule)
-local MissionModule    = require(script.Parent.MissionModule)
-local EconomyModule    = require(script.Parent.EconomyModule)
+local GameData         = require(ReplicatedStorage.Shared.GameData)
+local FactionModule    = require(script.FactionModule)
+local MapModule        = require(script.MapModule)
+local NPCModule        = require(script.NPCModule)
+local MissionModule    = require(script.MissionModule)
+local EconomyModule    = require(script.EconomyModule)
 
 -- ============================================
 -- RemoteEvent の作成
