@@ -61,8 +61,19 @@ local moneyEvent          = makeEvent("MoneyUpdate")
 -- SFX系
 local sfxEvent            = makeEvent("SFX")
 
+-- ミッション開始（クライアント→サーバー）
+local startMissionEvent   = makeEvent("StartMission")
+
 -- RemoteFunction（データ取得）
 local getPlayerDataFunc   = makeFunction("GetPlayerData")
+
+-- ミッション開始リクエスト
+startMissionEvent.OnServerEvent:Connect(function(player, missionId)
+	local data = playerData[player.UserId]
+	if not data or data.factionId == 0 then return end
+	local ok, msg = MissionModule.startMission(player, missionId, missionStartEvent, missionUpdateEvent, addMoney)
+	notifyEvent:FireClient(player, msg, ok and "success" or "warn")
+end)
 
 -- ============================================
 -- プレイヤーデータ管理
@@ -122,11 +133,12 @@ joinFactionEvent.OnServerEvent:Connect(function(player, factionId)
 		end
 	end
 
-	-- UI更新を送信
+	-- UI更新を送信（ミッション一覧を含む）
 	updateUIEvent:FireClient(player, {
 		type      = "factionJoined",
 		factionId = factionId,
 		money     = data.money,
+		missions  = MissionModule.getAvailable(factionId),
 	})
 
 	notifyEvent:FireClient(player,

@@ -17,9 +17,10 @@ local joinFactionEvent = remotes:WaitForChild("JoinFaction")
 local updateUIEvent    = remotes:WaitForChild("UpdateUI")
 local notifyEvent      = remotes:WaitForChild("Notify")
 local moneyEvent       = remotes:WaitForChild("MoneyUpdate")
-local missionStartEvent = remotes:WaitForChild("MissionStart")
-local missionEndEvent  = remotes:WaitForChild("MissionEnd")
-local getPlayerDataFunc = remotes:WaitForChild("GetPlayerData")
+local missionStartEvent   = remotes:WaitForChild("MissionStart")
+local missionEndEvent     = remotes:WaitForChild("MissionEnd")
+local startMissionEvent   = remotes:WaitForChild("StartMission")
+local getPlayerDataFunc   = remotes:WaitForChild("GetPlayerData")
 
 -- スマホ判定
 local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
@@ -281,6 +282,93 @@ updateUIEvent.OnClientEvent:Connect(function(data)
 		factionLabel.TextColor3 = factionColors[data.factionId] or Colors.white
 		moneyLabel.Text         = "¥" .. tostring(data.money)
 		missionPanel.Visible    = true
+
+		-- ミッションリストをクリアして再構築
+		for _, child in ipairs(missionList:GetChildren()) do
+			if child:IsA("Frame") then child:Destroy() end
+		end
+
+		local missions = data.missions or {}
+		for _, m in ipairs(missions) do
+			local riskColor = m.risk == "高" and Color3.fromRGB(255,60,60)
+				or m.risk == "中" and Color3.fromRGB(255,180,0)
+				or Color3.fromRGB(0,200,100)
+
+			local card = Instance.new("Frame")
+			card.Size                  = UDim2.new(1, -8, 0, 96)
+			card.BackgroundColor3      = Color3.fromRGB(20, 15, 40)
+			card.BackgroundTransparency = 0.05
+			card.BorderSizePixel       = 0
+			card.Parent                = missionList
+			Instance.new("UICorner", card).CornerRadius = UDim.new(0, 8)
+
+			-- 左側のアクセントバー
+			local accent = Instance.new("Frame")
+			accent.Size              = UDim2.new(0, 4, 1, 0)
+			accent.BackgroundColor3  = riskColor
+			accent.BorderSizePixel   = 0
+			accent.Parent            = card
+			Instance.new("UICorner", accent).CornerRadius = UDim.new(0, 4)
+
+			-- ミッション名
+			local nameL = Instance.new("TextLabel")
+			nameL.Size                   = UDim2.new(0.85, 0, 0, 22)
+			nameL.Position               = UDim2.new(0.07, 0, 0, 6)
+			nameL.BackgroundTransparency = 1
+			nameL.Text                   = m.name
+			nameL.TextColor3             = Colors.white
+			nameL.TextScaled             = true
+			nameL.Font                   = Enum.Font.GothamBold
+			nameL.TextXAlignment         = Enum.TextXAlignment.Left
+			nameL.Parent                 = card
+
+			-- 説明
+			local descL = Instance.new("TextLabel")
+			descL.Size                   = UDim2.new(0.88, 0, 0, 28)
+			descL.Position               = UDim2.new(0.07, 0, 0, 30)
+			descL.BackgroundTransparency = 1
+			descL.Text                   = m.description
+			descL.TextColor3             = Colors.dimWhite
+			descL.TextScaled             = true
+			descL.Font                   = Enum.Font.Gotham
+			descL.TextXAlignment         = Enum.TextXAlignment.Left
+			descL.TextWrapped            = true
+			descL.Parent                 = card
+
+			-- 報酬・リスク・時間
+			local infoL = Instance.new("TextLabel")
+			infoL.Size                   = UDim2.new(0.6, 0, 0, 18)
+			infoL.Position               = UDim2.new(0.07, 0, 0, 62)
+			infoL.BackgroundTransparency = 1
+			infoL.Text                   = "¥" .. m.reward .. "  ⚠" .. m.risk .. "  ⏱" .. m.timeLimit .. "秒"
+			infoL.TextColor3             = riskColor
+			infoL.TextScaled             = true
+			infoL.Font                   = Enum.Font.GothamBold
+			infoL.TextXAlignment         = Enum.TextXAlignment.Left
+			infoL.Parent                 = card
+
+			-- 受けるボタン
+			local btn = Instance.new("TextButton")
+			btn.Size                  = UDim2.new(0, 60, 0, 24)
+			btn.Position              = UDim2.new(1, -68, 0, 60)
+			btn.BackgroundColor3      = riskColor
+			btn.BackgroundTransparency = 0.2
+			btn.BorderSizePixel       = 0
+			btn.Text                  = "受ける"
+			btn.TextColor3            = Colors.white
+			btn.TextScaled            = true
+			btn.Font                  = Enum.Font.GothamBold
+			btn.Parent                = card
+			Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+			local missionId = m.id
+			btn.MouseButton1Click:Connect(function()
+				startMissionEvent:FireServer(missionId)
+				missionPanel.Visible = false
+			end)
+		end
+
+		missionList.CanvasSize = UDim2.new(0, 0, 0, #missions * 102)
 	end
 end)
 
