@@ -1,617 +1,671 @@
 -- ============================================
--- MapModule.luau
--- 役割：歌舞伎町風マップ生成（リアル建物・内部構造）
+-- MapModule.luau  —  GTA スタイル歌舞伎町
 -- ============================================
 
 local MapModule = {}
 local Lighting  = game:GetService("Lighting")
 
 -- ============================================
--- ヘルパー関数
+-- ヘルパー
 -- ============================================
-local function part(parent, size, pos, color, mat, transparency)
-	local p = Instance.new("Part")
-	p.Size         = size
-	p.CFrame       = CFrame.new(pos)
-	p.Anchored     = true
-	p.BrickColor   = BrickColor.new(color)
-	p.Material     = mat or Enum.Material.SmoothPlastic
-	p.Transparency = transparency or 0
-	p.Parent       = parent
-	return p
+local function p(parent, size, pos, color3, mat, trans)
+	local pt = Instance.new("Part")
+	pt.Size = size; pt.CFrame = CFrame.new(pos)
+	pt.Anchored = true; pt.Color = color3
+	pt.Material = mat or Enum.Material.SmoothPlastic
+	pt.Transparency = trans or 0
+	pt.Parent = parent
+	return pt
 end
 
-local function colorPart(parent, size, pos, color3, mat, transparency)
-	local p = Instance.new("Part")
-	p.Size         = size
-	p.CFrame       = CFrame.new(pos)
-	p.Anchored     = true
-	p.Color        = color3
-	p.Material     = mat or Enum.Material.SmoothPlastic
-	p.Transparency = transparency or 0
-	p.Parent       = parent
-	return p
+local function neon(parent, size, pos, color3, trans)
+	local pt = Instance.new("Part")
+	pt.Size = size; pt.CFrame = CFrame.new(pos)
+	pt.Anchored = true; pt.Color = color3
+	pt.Material = Enum.Material.Neon
+	pt.Transparency = trans or 0
+	pt.CanCollide = false; pt.Parent = parent
+	return pt
 end
 
-local function neon(parent, size, pos, color3, transparency)
-	local p = Instance.new("Part")
-	p.Size         = size
-	p.CFrame       = CFrame.new(pos)
-	p.Anchored     = true
-	p.Color        = color3
-	p.Material     = Enum.Material.Neon
-	p.Transparency = transparency or 0
-	p.CanCollide   = false
-	p.Parent       = parent
-	return p
+local function light(part, range, brightness, col)
+	local pl = Instance.new("PointLight")
+	pl.Range = range; pl.Brightness = brightness; pl.Color = col
+	pl.Parent = part
 end
 
--- ネオン看板
-local function neonSign(parent, pos, text, color3, size)
-	local board = neon(parent, size or Vector3.new(14, 4, 0.5), pos, color3, 0.1)
+local function neonSign(parent, pos, text, col, sz)
+	local board = neon(parent, sz or Vector3.new(16,4,0.4), pos, col, 0.1)
 	local bill = Instance.new("BillboardGui")
-	bill.Size        = UDim2.new(0, 280, 0, 80)
-	bill.StudsOffset = Vector3.new(0, 0, 0.4)
-	bill.Parent      = board
+	bill.Size = UDim2.new(0,320,0,80); bill.StudsOffset = Vector3.new(0,0,0.3)
+	bill.Parent = board
 	local label = Instance.new("TextLabel")
-	label.Size                   = UDim2.new(1,0,1,0)
-	label.BackgroundTransparency = 1
-	label.Text                   = text
-	label.TextColor3             = color3
-	label.TextScaled             = true
-	label.Font                   = Enum.Font.GothamBold
-	label.Parent                 = bill
-	local light = Instance.new("PointLight")
-	light.Brightness = 3; light.Range = 20; light.Color = color3
-	light.Parent     = board
+	label.Size = UDim2.new(1,0,1,0); label.BackgroundTransparency = 1
+	label.Text = text; label.TextColor3 = col
+	label.TextScaled = true; label.Font = Enum.Font.GothamBold
+	label.Parent = bill
+	light(board, 22, 3, col)
 	return board
 end
 
--- ウィンドウグリッド生成
-local function addWindows(parent, bldgSize, bldgPos, facing)
-	-- facing: -1 = 正面がZ-側, 1 = Z+側
-	local faceZ = facing or -1
-	local winColor = Color3.fromRGB(255, 240, 180)
-	local darkWin  = Color3.fromRGB(30, 40, 80)
-	local cols  = math.floor(bldgSize.X / 6)
-	local floors = math.floor(bldgSize.Y / 5)
+-- 窓列（正面のみ）
+local function windows(parent, size, pos)
+	local cols   = math.floor(size.X / 6)
+	local floors = math.floor(size.Y / 5)
+	local litCol = Color3.fromRGB(255, 240, 180)
+	local darkC  = Color3.fromRGB(20, 30, 60)
 	for row = 1, floors do
 		for col = 1, cols do
-			if math.random() > 0.25 then
-				local wx = bldgPos.X - bldgSize.X/2 + col * 6 - 2
-				local wy = bldgPos.Y - bldgSize.Y/2 + row * 5 - 1
-				local wz = bldgPos.Z + faceZ * (bldgSize.Z/2 + 0.15)
-				local isLit = math.random() > 0.35
+			if math.random() > 0.2 then
+				local wx = pos.X - size.X/2 + col*6 - 2
+				local wy = pos.Y - size.Y/2 + row*5 - 1
+				local wz = pos.Z - size.Z/2 - 0.2
+				local lit = math.random() > 0.4
 				neon(parent, Vector3.new(2.5, 2.0, 0.25), Vector3.new(wx, wy, wz),
-					isLit and winColor or darkWin, isLit and 0.15 or 0.6)
-				-- 窓枠（金属）
-				colorPart(parent, Vector3.new(2.8, 0.2, 0.3), Vector3.new(wx, wy+1.1, wz),
-					Color3.fromRGB(60,60,60), Enum.Material.Metal)
-				colorPart(parent, Vector3.new(2.8, 0.2, 0.3), Vector3.new(wx, wy-1.1, wz),
-					Color3.fromRGB(60,60,60), Enum.Material.Metal)
+					lit and litCol or darkC, lit and 0.1 or 0.6)
+				-- 窓枠
+				p(parent, Vector3.new(2.9, 0.2, 0.3), Vector3.new(wx, wy+1.1, wz),
+					Color3.fromRGB(50,50,50), Enum.Material.Metal)
 			end
 		end
 	end
 end
 
--- リアル建物（詳細ファサード・庇・屋上構造物付き）
+-- ============================================
+-- GTAスタイル建物（フロアライン・屋上・庇付き）
+-- ============================================
 local function building(parent, size, pos, wallCol, accentCol)
-	accentCol = accentCol or "Dark stone grey"
+	accentCol = accentCol or Color3.fromRGB(40,40,40)
 
 	-- メイン本体
-	local b = part(parent, size, pos, wallCol, Enum.Material.SmoothPlastic)
+	p(parent, size, pos, wallCol)
 
-	-- 1階ファサード（やや濃い色）
-	part(parent, Vector3.new(size.X, 4, size.Z + 0.4),
-		Vector3.new(pos.X, pos.Y - size.Y/2 + 2, pos.Z),
-		accentCol, Enum.Material.SmoothPlastic)
+	-- 1階ファサード（少し異なる色）
+	local fCol = Color3.new(wallCol.R*0.7, wallCol.G*0.7, wallCol.B*0.7)
+	p(parent, Vector3.new(size.X, 4, size.Z + 0.5), Vector3.new(pos.X, pos.Y-size.Y/2+2, pos.Z), fCol)
 
-	-- フロア区切りの水平ライン（各5スタッドごと）
-	for floor = 1, math.floor(size.Y / 5) do
-		local ly = pos.Y - size.Y/2 + floor * 5
-		colorPart(parent, Vector3.new(size.X + 0.8, 0.5, size.Z + 0.8),
-			Vector3.new(pos.X, ly, pos.Z),
-			Color3.fromRGB(50,50,50), Enum.Material.Metal)
+	-- フロア区切りライン
+	for fl = 1, math.floor(size.Y/5) do
+		local ly = pos.Y - size.Y/2 + fl*5
+		p(parent, Vector3.new(size.X+0.6, 0.4, size.Z+0.6),
+			Vector3.new(pos.X, ly, pos.Z), Color3.fromRGB(40,40,40), Enum.Material.Metal)
 	end
 
-	-- 屋上のパラペット（縁壁）
-	local roofY = pos.Y + size.Y/2
+	-- 屋上パラペット
+	local ry = pos.Y + size.Y/2
 	for _, d in ipairs({
-		{Vector3.new(size.X + 1, 2, 1), Vector3.new(pos.X, roofY+1, pos.Z - size.Z/2 - 0.5)},
-		{Vector3.new(size.X + 1, 2, 1), Vector3.new(pos.X, roofY+1, pos.Z + size.Z/2 + 0.5)},
-		{Vector3.new(1, 2, size.Z - 1), Vector3.new(pos.X - size.X/2 - 0.5, roofY+1, pos.Z)},
-		{Vector3.new(1, 2, size.Z - 1), Vector3.new(pos.X + size.X/2 + 0.5, roofY+1, pos.Z)},
+		{Vector3.new(size.X+0.8,2,0.8), Vector3.new(pos.X, ry+1, pos.Z-size.Z/2-0.4)},
+		{Vector3.new(size.X+0.8,2,0.8), Vector3.new(pos.X, ry+1, pos.Z+size.Z/2+0.4)},
+		{Vector3.new(0.8,2,size.Z-0.8),  Vector3.new(pos.X-size.X/2-0.4, ry+1, pos.Z)},
+		{Vector3.new(0.8,2,size.Z-0.8),  Vector3.new(pos.X+size.X/2+0.4, ry+1, pos.Z)},
 	}) do
-		colorPart(parent, d[1], d[2], Color3.fromRGB(45,45,45), Enum.Material.SmoothPlastic)
+		p(parent, d[1], d[2], Color3.fromRGB(40,40,40))
 	end
 
-	-- 屋上の冷却塔（水塔）
-	if size.Y > 35 and math.random() > 0.4 then
-		local tx = pos.X + math.random(-4, 4)
-		local tz = pos.Z + math.random(-3, 3)
-		colorPart(parent, Vector3.new(4, 6, 4), Vector3.new(tx, roofY+3, tz),
-			Color3.fromRGB(120,120,120), Enum.Material.Metal)
-		colorPart(parent, Vector3.new(4.5, 0.8, 4.5), Vector3.new(tx, roofY+6.4, tz),
-			Color3.fromRGB(80,80,80), Enum.Material.Metal)
+	-- 屋上水塔（高い建物のみ）
+	if size.Y > 30 then
+		local tx = pos.X + math.random(-3,3)
+		local tz = pos.Z + math.random(-2,2)
+		p(parent, Vector3.new(3,5,3), Vector3.new(tx, ry+2.5, tz), Color3.fromRGB(110,110,110), Enum.Material.Metal)
+		p(parent, Vector3.new(4,0.6,4), Vector3.new(tx, ry+5.3, tz), Color3.fromRGB(80,80,80), Enum.Material.Metal)
+		-- タンク支柱
+		for _, sx in ipairs({-1,1}) do
+			p(parent, Vector3.new(0.3,3,0.3), Vector3.new(tx+sx*1.2, ry+1.5, tz), Color3.fromRGB(80,80,80), Enum.Material.Metal)
+		end
 	end
 
-	-- 正面の日除け庇（1階）
-	colorPart(parent, Vector3.new(size.X + 1, 0.5, 3),
-		Vector3.new(pos.X, pos.Y - size.Y/2 + 4.5, pos.Z - size.Z/2 - 1.5),
-		Color3.fromRGB(30,30,30), Enum.Material.Metal)
-
-	-- 正面の窓
-	addWindows(parent, size, pos, -1)
-	-- 側面の窓（ランダムに）
+	-- 非常階段（火災避難梯子）
 	if math.random() > 0.5 then
-		addWindows(parent, Vector3.new(size.Z, size.Y, size.X),
-			Vector3.new(pos.Z, pos.Y, pos.X), -1)
+		local ex = pos.X - size.X/2 - 0.5
+		for fl = 0, math.floor(size.Y/5)-1 do
+			-- 踊り場
+			p(parent, Vector3.new(3,0.3,2), Vector3.new(ex-1.5, pos.Y-size.Y/2+fl*5+2.5, pos.Z-size.Z*0.3),
+				Color3.fromRGB(60,60,60), Enum.Material.Metal)
+		end
 	end
 
-	return b
+	-- 日除け庇（1階）
+	p(parent, Vector3.new(size.X+0.5, 0.3, 3),
+		Vector3.new(pos.X, pos.Y-size.Y/2+5, pos.Z-size.Z/2-1.5),
+		accentCol, Enum.Material.Metal)
+
+	windows(parent, size, pos)
 end
 
 -- ============================================
--- 建物内部（空中に浮かせた部屋）
+-- 建物内部（空中浮遊ルーム）
 -- ============================================
-local interiorY = 400  -- 地上の建物と干渉しない高さ
+local INTERIOR_Y = 500
 
-local function makeInterior(parent, name, centerX, centerZ, width, depth, ceilingH, wallCol, floorCol)
+local function makeInterior(parent, name, cx, cz, w, d, h, wallC, floorC)
 	local folder = Instance.new("Folder")
 	folder.Name  = name .. "_Interior"
 	folder.Parent = parent
 
-	local bx, by, bz = centerX, interiorY + ceilingH/2, centerZ
+	local by = INTERIOR_Y + h/2
 	-- 床
-	colorPart(folder, Vector3.new(width, 0.5, depth), Vector3.new(bx, interiorY + 0.25, bz),
-		floorCol, Enum.Material.WoodPlanks)
+	p(folder, Vector3.new(w, 0.5, d), Vector3.new(cx, INTERIOR_Y+0.25, cz), floorC, Enum.Material.WoodPlanks)
 	-- 天井
-	colorPart(folder, Vector3.new(width, 0.5, depth), Vector3.new(bx, interiorY + ceilingH + 0.25, bz),
-		wallCol, Enum.Material.SmoothPlastic)
-	-- 壁（4面）
-	colorPart(folder, Vector3.new(width, ceilingH, 0.5), Vector3.new(bx, by, bz - depth/2),
-		wallCol, Enum.Material.SmoothPlastic)
-	colorPart(folder, Vector3.new(width, ceilingH, 0.5), Vector3.new(bx, by, bz + depth/2),
-		wallCol, Enum.Material.SmoothPlastic)
-	colorPart(folder, Vector3.new(0.5, ceilingH, depth), Vector3.new(bx - width/2, by, bz),
-		wallCol, Enum.Material.SmoothPlastic)
-	colorPart(folder, Vector3.new(0.5, ceilingH, depth), Vector3.new(bx + width/2, by, bz),
-		wallCol, Enum.Material.SmoothPlastic)
-	-- 照明
-	local lamp = neon(folder, Vector3.new(width - 4, 0.5, 2), Vector3.new(bx, interiorY + ceilingH - 0.5, bz),
-		Color3.fromRGB(255, 240, 200), 0.1)
-	local pl = Instance.new("PointLight")
-	pl.Range = width + depth; pl.Brightness = 2
-	pl.Color = Color3.fromRGB(255, 220, 150)
-	pl.Parent = lamp
+	p(folder, Vector3.new(w, 0.5, d), Vector3.new(cx, INTERIOR_Y+h+0.25, cz), Color3.fromRGB(40,40,40))
+	-- 壁
+	p(folder, Vector3.new(w,h,0.5),   Vector3.new(cx, by, cz-d/2), wallC)
+	p(folder, Vector3.new(w,h,0.5),   Vector3.new(cx, by, cz+d/2), wallC)
+	p(folder, Vector3.new(0.5,h,d),   Vector3.new(cx-w/2, by, cz), wallC)
+	p(folder, Vector3.new(0.5,h,d),   Vector3.new(cx+w/2, by, cz), wallC)
+	-- 天井照明
+	local lamp = neon(folder, Vector3.new(w-4, 0.4, 1.5), Vector3.new(cx, INTERIOR_Y+h-0.5, cz),
+		Color3.fromRGB(255,240,200), 0.1)
+	light(lamp, w+d, 2, Color3.fromRGB(255,220,150))
 
-	return folder, Vector3.new(bx, interiorY + 2, bz)  -- 返値: フォルダ, 内部スポーン位置
+	return folder, Vector3.new(cx, INTERIOR_Y+2, cz)
 end
 
--- 入口テレポートトリガー
-local function makeDoor(parent, groundPos, interiorSpawnPos, exitGroundPos, interiorFolder)
-	-- 地上の入口（触れると室内へ）
-	local doorTrigger = Instance.new("Part")
-	doorTrigger.Name           = "DoorTrigger"
-	doorTrigger.Size           = Vector3.new(4, 5, 1)
-	doorTrigger.CFrame         = CFrame.new(groundPos)
-	doorTrigger.Anchored       = true
-	doorTrigger.CanCollide     = false
-	doorTrigger.Transparency   = 0.7
-	doorTrigger.Color          = Color3.fromRGB(0, 200, 255)
-	doorTrigger.Material       = Enum.Material.Neon
-	doorTrigger.Parent         = parent
+-- テレポートドア
+local function makeDoor(parent, groundPos, interiorSpawn, exitGroundPos, interiorFolder, doorColor)
+	doorColor = doorColor or Color3.fromRGB(0, 180, 255)
 
-	-- ドア枠（装飾）
-	colorPart(parent, Vector3.new(4.5, 0.4, 1.2), Vector3.new(groundPos.X, groundPos.Y + 2.7, groundPos.Z),
-		Color3.fromRGB(50,50,50), Enum.Material.Metal)
-	colorPart(parent, Vector3.new(0.4, 5, 1.2), Vector3.new(groundPos.X - 2.1, groundPos.Y, groundPos.Z),
-		Color3.fromRGB(50,50,50), Enum.Material.Metal)
-	colorPart(parent, Vector3.new(0.4, 5, 1.2), Vector3.new(groundPos.X + 2.1, groundPos.Y, groundPos.Z),
-		Color3.fromRGB(50,50,50), Enum.Material.Metal)
+	-- 地上ドアトリガー
+	local trigger = Instance.new("Part")
+	trigger.Size = Vector3.new(4,5,1); trigger.CFrame = CFrame.new(groundPos)
+	trigger.Anchored = true; trigger.CanCollide = false
+	trigger.Color = doorColor; trigger.Material = Enum.Material.Neon
+	trigger.Transparency = 0.6; trigger.Parent = parent
+	-- ドア枠
+	p(parent, Vector3.new(4.4,0.4,1.2), groundPos+Vector3.new(0,2.7,0), Color3.fromRGB(40,40,40), Enum.Material.Metal)
+	p(parent, Vector3.new(0.4,5,1.2),   groundPos+Vector3.new(-2.2,0,0), Color3.fromRGB(40,40,40), Enum.Material.Metal)
+	p(parent, Vector3.new(0.4,5,1.2),   groundPos+Vector3.new(2.2,0,0),  Color3.fromRGB(40,40,40), Enum.Material.Metal)
 
-	-- [入る] 看板
 	local bill = Instance.new("BillboardGui")
-	bill.Size        = UDim2.new(0, 120, 0, 30)
-	bill.StudsOffset = Vector3.new(0, 3.5, 0)
-	bill.Parent      = doorTrigger
-	local label = Instance.new("TextLabel")
-	label.Size                   = UDim2.new(1,0,1,0)
-	label.BackgroundTransparency = 1
-	label.Text                   = "🚪 入る"
-	label.TextColor3             = Color3.fromRGB(0, 255, 200)
-	label.TextScaled             = true
-	label.Font                   = Enum.Font.GothamBold
-	label.Parent                 = bill
+	bill.Size = UDim2.new(0,120,0,28); bill.StudsOffset = Vector3.new(0,3.5,0); bill.Parent = trigger
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1,0,1,0); lbl.BackgroundTransparency = 1
+	lbl.Text = "🚪 入る [E]"; lbl.TextColor3 = Color3.fromRGB(0,255,200)
+	lbl.TextScaled = true; lbl.Font = Enum.Font.GothamBold; lbl.Parent = bill
 
-	-- 室内の出口トリガー
-	local exitTrigger = Instance.new("Part")
-	exitTrigger.Name         = "ExitTrigger"
-	exitTrigger.Size         = Vector3.new(4, 5, 1)
-	exitTrigger.CFrame       = CFrame.new(interiorSpawnPos + Vector3.new(0, 0, -4))
-	exitTrigger.Anchored     = true
-	exitTrigger.CanCollide   = false
-	exitTrigger.Transparency = 0.8
-	exitTrigger.Color        = Color3.fromRGB(255, 100, 0)
-	exitTrigger.Material     = Enum.Material.Neon
-	exitTrigger.Parent       = interiorFolder
+	-- 室内出口トリガー
+	local exitT = Instance.new("Part")
+	exitT.Size = Vector3.new(4,5,1); exitT.CFrame = CFrame.new(interiorSpawn + Vector3.new(0,0,-4))
+	exitT.Anchored = true; exitT.CanCollide = false
+	exitT.Color = Color3.fromRGB(255,120,0); exitT.Material = Enum.Material.Neon
+	exitT.Transparency = 0.7; exitT.Parent = interiorFolder
+	local eBill = Instance.new("BillboardGui")
+	eBill.Size = UDim2.new(0,120,0,28); eBill.StudsOffset = Vector3.new(0,3.5,0); eBill.Parent = exitT
+	local eLbl = Instance.new("TextLabel")
+	eLbl.Size = UDim2.new(1,0,1,0); eLbl.BackgroundTransparency = 1
+	eLbl.Text = "🚪 出る"; eLbl.TextColor3 = Color3.fromRGB(255,150,0)
+	eLbl.TextScaled = true; eLbl.Font = Enum.Font.GothamBold; eLbl.Parent = eBill
 
-	local exitBill = Instance.new("BillboardGui")
-	exitBill.Size        = UDim2.new(0, 120, 0, 30)
-	exitBill.StudsOffset = Vector3.new(0, 3.5, 0)
-	exitBill.Parent      = exitTrigger
-	local exitLabel = Instance.new("TextLabel")
-	exitLabel.Size                   = UDim2.new(1,0,1,0)
-	exitLabel.BackgroundTransparency = 1
-	exitLabel.Text                   = "🚪 出る"
-	exitLabel.TextColor3             = Color3.fromRGB(255, 150, 0)
-	exitLabel.TextScaled             = true
-	exitLabel.Font                   = Enum.Font.GothamBold
-	exitLabel.Parent                 = exitBill
-
-	-- テレポート処理（サーバー側）
 	local cooldowns = {}
-	doorTrigger.Touched:Connect(function(hit)
-		local char = hit.Parent
-		local hum  = char and char:FindFirstChildOfClass("Humanoid")
+	trigger.Touched:Connect(function(hit)
+		local char = hit.Parent; local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if not hum or hum.Health <= 0 then return end
-		local root = char:FindFirstChild("HumanoidRootPart")
-		if not root then return end
+		local root = char:FindFirstChild("HumanoidRootPart"); if not root then return end
 		if cooldowns[char] then return end
 		cooldowns[char] = true
-		root.CFrame = CFrame.new(interiorSpawnPos)
-		task.wait(2)
-		cooldowns[char] = nil
+		root.CFrame = CFrame.new(interiorSpawn)
+		task.wait(2); cooldowns[char] = nil
 	end)
+	exitT.Touched:Connect(function(hit)
+		local char = hit.Parent; local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not hum or hum.Health <= 0 then return end
+		local root = char:FindFirstChild("HumanoidRootPart"); if not root then return end
+		if cooldowns[char] then return end
+		cooldowns[char] = true
+		root.CFrame = CFrame.new(exitGroundPos + Vector3.new(0,3,8))
+		task.wait(2); cooldowns[char] = nil
+	end)
+end
 
-	exitTrigger.Touched:Connect(function(hit)
-		local char = hit.Parent
-		local hum  = char and char:FindFirstChildOfClass("Humanoid")
-		if not hum or hum.Health <= 0 then return end
-		local root = char:FindFirstChild("HumanoidRootPart")
-		if not root then return end
-		if cooldowns[char] then return end
-		cooldowns[char] = true
-		root.CFrame = CFrame.new(exitGroundPos + Vector3.new(0, 3, 6))
-		task.wait(2)
-		cooldowns[char] = nil
-	end)
+-- ============================================
+-- 静的な車（GTAパーキング）
+-- ============================================
+local function car(parent, pos, rot, bodyCol, roofCol)
+	local cf = CFrame.new(pos) * CFrame.Angles(0, math.rad(rot), 0)
+	-- ボディ
+	local body = Instance.new("Part")
+	body.Size = Vector3.new(8,2,4); body.CFrame = cf
+	body.Anchored = true; body.Color = bodyCol
+	body.Material = Enum.Material.SmoothPlastic; body.Parent = parent
+	-- ルーフ
+	local roof = Instance.new("Part")
+	roof.Size = Vector3.new(5,1.5,3.5); roof.CFrame = cf * CFrame.new(0,1.75,0)
+	roof.Anchored = true; roof.Color = roofCol or bodyCol
+	roof.Material = Enum.Material.SmoothPlastic; roof.Parent = parent
+	-- フロントガラス（暗い）
+	local wind = Instance.new("Part")
+	wind.Size = Vector3.new(4.8,1.4,0.1); wind.CFrame = cf * CFrame.new(0,1.2,-1.65)
+	wind.Anchored = true; wind.Color = Color3.fromRGB(30,50,80)
+	wind.Material = Enum.Material.SmoothPlastic; wind.Transparency = 0.3; wind.Parent = parent
+	-- ヘッドライト
+	neon(parent, Vector3.new(1.2,0.6,0.2), (cf*CFrame.new(-2.5,0,-2.1)).Position,
+		Color3.fromRGB(255,250,200))
+	neon(parent, Vector3.new(1.2,0.6,0.2), (cf*CFrame.new(2.5,0,-2.1)).Position,
+		Color3.fromRGB(255,250,200))
+	-- テールライト
+	neon(parent, Vector3.new(1.0,0.5,0.2), (cf*CFrame.new(-2.5,0,2.1)).Position,
+		Color3.fromRGB(255,20,20))
+	neon(parent, Vector3.new(1.0,0.5,0.2), (cf*CFrame.new(2.5,0,2.1)).Position,
+		Color3.fromRGB(255,20,20))
+	-- タイヤ（4輪）
+	for _, offset in ipairs({
+		Vector3.new(-3,-1,-1.5), Vector3.new(3,-1,-1.5),
+		Vector3.new(-3,-1,1.5),  Vector3.new(3,-1,1.5),
+	}) do
+		local tire = Instance.new("Part")
+		tire.Size = Vector3.new(0.8,1.8,1.8); tire.CFrame = cf * CFrame.new(offset)
+		tire.Anchored = true; tire.Color = Color3.fromRGB(20,20,20)
+		tire.Material = Enum.Material.SmoothPlastic; tire.Shape = Enum.PartType.Cylinder
+		tire.Parent = parent
+	end
+end
+
+-- 警察車両（ブルー＋ライトバー）
+local function policeCar(parent, pos, rot)
+	car(parent, pos, rot, Color3.fromRGB(30,70,160), Color3.fromRGB(20,50,130))
+	-- ライトバー
+	local cf = CFrame.new(pos) * CFrame.Angles(0, math.rad(rot), 0)
+	neon(parent, Vector3.new(4,0.4,0.8), (cf*CFrame.new(0,3.5,0)).Position,
+		Color3.fromRGB(0,120,255))
+	neon(parent, Vector3.new(2,0.4,0.8), (cf*CFrame.new(-1,3.5,0)).Position,
+		Color3.fromRGB(255,30,30))
+end
+
+-- 街灯（GTAスタイル）
+local function streetLight(parent, pos)
+	p(parent, Vector3.new(0.4,12,0.4), pos+Vector3.new(0,6,0),
+		Color3.fromRGB(80,80,80), Enum.Material.Metal)
+	-- アーム
+	p(parent, Vector3.new(0.3,0.3,5), pos+Vector3.new(0,12,-2.5),
+		Color3.fromRGB(70,70,70), Enum.Material.Metal)
+	local lamp = neon(parent, Vector3.new(2,0.6,2), pos+Vector3.new(0,12,-5),
+		Color3.fromRGB(255,230,160))
+	light(lamp, 30, 2.5, Color3.fromRGB(255,210,120))
+end
+
+-- 消火栓
+local function hydrant(parent, pos)
+	p(parent, Vector3.new(0.8,1.5,0.8), pos+Vector3.new(0,0.75,0), Color3.fromRGB(220,30,30))
+	p(parent, Vector3.new(1.2,0.4,1.2), pos+Vector3.new(0,1.6,0),  Color3.fromRGB(200,20,20))
+end
+
+-- ゴミ箱（GTA的）
+local function dumpster(parent, pos)
+	p(parent, Vector3.new(3,2,2), pos+Vector3.new(0,1,0), Color3.fromRGB(40,80,40), Enum.Material.Metal)
+	p(parent, Vector3.new(3.2,0.4,2.2), pos+Vector3.new(0,2.2,0), Color3.fromRGB(30,60,30), Enum.Material.Metal)
 end
 
 -- ============================================
 -- マップ生成メイン
 -- ============================================
 function MapModule.buildMap(mapParent)
-	local mapFolder = Instance.new("Folder")
-	mapFolder.Name  = "NeoNeonMap"
-	mapFolder.Parent = mapParent
+	local map = Instance.new("Folder"); map.Name = "NeoNeonMap"; map.Parent = mapParent
 
-	-- ============================================
-	-- ライティング設定（深夜・ネオン街）
-	-- ============================================
-	Lighting.Ambient        = Color3.fromRGB(50, 30, 70)
-	Lighting.Brightness     = 0.4
-	Lighting.FogColor       = Color3.fromRGB(30, 10, 50)
-	Lighting.FogEnd         = 250
-	Lighting.FogStart       = 80
+	-- ライティング（GTA夜）
+	Lighting.Ambient        = Color3.fromRGB(40, 25, 60)
+	Lighting.Brightness     = 0.35
+	Lighting.FogColor       = Color3.fromRGB(20, 10, 40)
+	Lighting.FogEnd         = 280
+	Lighting.FogStart       = 100
 	Lighting.GlobalShadows  = true
-	Lighting.OutdoorAmbient = Color3.fromRGB(20, 10, 40)
-	Lighting.TimeOfDay      = "23:00:00"
+	Lighting.OutdoorAmbient = Color3.fromRGB(15, 8, 30)
+	Lighting.TimeOfDay      = "23:30:00"
 
-	-- ============================================
-	-- SpawnLocation
-	-- ============================================
+	-- SpawnLocation（Workspace直下）
 	local spawn = Instance.new("SpawnLocation")
-	spawn.Size                  = Vector3.new(6, 1, 6)
-	spawn.CFrame                = CFrame.new(0, 1, 0)
-	spawn.Anchored              = true
-	spawn.BrickColor            = BrickColor.new("Bright blue")
-	spawn.Material              = Enum.Material.Neon
-	spawn.Transparency          = 0.5
-	spawn.TeamColor             = BrickColor.new("White")
-	spawn.Neutral               = true
-	spawn.AllowTeamChangeOnTouch = false
-	spawn.Duration              = 0
-	spawn.Parent                = mapParent  -- Workspace直下
+	spawn.Size = Vector3.new(6,1,6); spawn.CFrame = CFrame.new(0,1,0)
+	spawn.Anchored = true; spawn.BrickColor = BrickColor.new("Bright blue")
+	spawn.Material = Enum.Material.Neon; spawn.Transparency = 0.5
+	spawn.TeamColor = BrickColor.new("White"); spawn.Neutral = true
+	spawn.AllowTeamChangeOnTouch = false; spawn.Duration = 0
+	spawn.Parent = mapParent
 
 	-- ============================================
-	-- 地面（濡れたアスファルト）
+	-- 地面（アスファルト + 反射）
 	-- ============================================
-	local ground = part(mapFolder, Vector3.new(500, 2, 500),
-		Vector3.new(0, -1, 0), "Dark stone grey", Enum.Material.SmoothPlastic)
-	ground.Name = "Ground"
-	neon(mapFolder, Vector3.new(500, 0.1, 500), Vector3.new(0, 0.05, 0),
-		Color3.fromRGB(30, 30, 80), 0.92)
+	p(map, Vector3.new(600,2,600), Vector3.new(0,-1,0), Color3.fromRGB(38,38,42))
+	-- 濡れたアスファルト反射
+	neon(map, Vector3.new(600,0.05,600), Vector3.new(0,0.03,0), Color3.fromRGB(20,20,60), 0.94)
 
-	-- ============================================
 	-- 境界壁
-	-- ============================================
 	for _, d in ipairs({
-		{Vector3.new(500,40,4), Vector3.new(0,20,250)},
-		{Vector3.new(500,40,4), Vector3.new(0,20,-250)},
-		{Vector3.new(4,40,500), Vector3.new(250,20,0)},
-		{Vector3.new(4,40,500), Vector3.new(-250,20,0)},
+		{Vector3.new(600,60,4), Vector3.new(0,30,300)},
+		{Vector3.new(600,60,4), Vector3.new(0,30,-300)},
+		{Vector3.new(4,60,600), Vector3.new(300,30,0)},
+		{Vector3.new(4,60,600), Vector3.new(-300,30,0)},
 	}) do
-		part(mapFolder, d[1], d[2], "Really black", Enum.Material.SmoothPlastic)
+		p(map, d[1], d[2], Color3.fromRGB(10,10,10))
 	end
 
 	-- ============================================
-	-- 中央大通り
+	-- 道路グリッド（GTAスタイル）
+	-- メイン南北通り：X=0、幅36
+	-- 東西交差点：Z=-120, Z=0, Z=120
 	-- ============================================
-	part(mapFolder, Vector3.new(30, 0.5, 400), Vector3.new(0, 0.25, 0),
-		"Sand yellow", Enum.Material.Concrete)
-	-- 中央分離帯の植込み
-	for z = -180, 180, 40 do
-		part(mapFolder, Vector3.new(4, 1.5, 8), Vector3.new(0, 0.75, z),
-			"Forest green", Enum.Material.Grass)
+
+	-- 南北メインストリート
+	p(map, Vector3.new(36,0.3,600), Vector3.new(0,0.15,0), Color3.fromRGB(30,30,34), Enum.Material.SmoothPlastic)
+	-- 東西道路
+	for _, z in ipairs({-120, 0, 120}) do
+		p(map, Vector3.new(600,0.3,28), Vector3.new(0,0.15,z), Color3.fromRGB(30,30,34), Enum.Material.SmoothPlastic)
 	end
-	-- 街灯
-	for z = -200, 200, 40 do
-		for _, x in ipairs({18, -18}) do
-			local pole = part(mapFolder, Vector3.new(0.5, 10, 0.5),
-				Vector3.new(x, 5, z), "Mid gray", Enum.Material.Metal)
-			local lamp = neon(mapFolder, Vector3.new(2, 0.8, 2),
-				Vector3.new(x, 10.5, z), Color3.fromRGB(255, 220, 150))
-			local pl = Instance.new("PointLight")
-			pl.Range = 25; pl.Brightness = 2; pl.Color = Color3.fromRGB(255,200,100)
-			pl.Parent = lamp
-			-- 街灯アーム
-			colorPart(mapFolder, Vector3.new(0.3, 0.3, 3), Vector3.new(x + (x > 0 and -1.5 or 1.5), 10.2, z),
-				Color3.fromRGB(80,80,80), Enum.Material.Metal)
+
+	-- 車線マーキング（黄色センターライン）
+	for z = -280, 280, 12 do
+		neon(map, Vector3.new(0.4,0.1,6), Vector3.new(0,0.31,z), Color3.fromRGB(255,200,0), 0.0)
+	end
+	-- 東西道路 白破線
+	for _, z in ipairs({-120, 0, 120}) do
+		for x = -280, 280, 12 do
+			neon(map, Vector3.new(6,0.1,0.4), Vector3.new(x,0.31,z), Color3.fromRGB(220,220,220), 0.0)
 		end
+	end
+
+	-- 歩道（縁石付き）
+	local sidewalkC = Color3.fromRGB(160,158,155)
+	local curbC     = Color3.fromRGB(200,200,200)
+	for _, d in ipairs({
+		-- 南北道路の両脇
+		{Vector3.new(14,0.6,600), Vector3.new(-25,0.3,0)},
+		{Vector3.new(14,0.6,600), Vector3.new(25,0.3,0)},
+		-- 東西道路の両脇
+		{Vector3.new(600,0.6,12), Vector3.new(0,0.3,-134)},
+		{Vector3.new(600,0.6,12), Vector3.new(0,0.3,134)},
+		{Vector3.new(600,0.6,12), Vector3.new(0,0.3,-106)},
+		{Vector3.new(600,0.6,12), Vector3.new(0,0.3,106)},
+	}) do
+		p(map, d[1], d[2], sidewalkC, Enum.Material.Concrete)
+	end
+	-- 縁石
+	for _, d in ipairs({
+		{Vector3.new(0.6,1,600), Vector3.new(-18,0.5,0)},
+		{Vector3.new(0.6,1,600), Vector3.new(18,0.5,0)},
+	}) do
+		p(map, d[1], d[2], curbC, Enum.Material.SmoothPlastic)
 	end
 
 	-- 横断歩道
-	for z = -160, 160, 80 do
+	for _, z in ipairs({-120, 0, 120}) do
 		for stripe = -2, 2 do
-			colorPart(mapFolder, Vector3.new(2, 0.3, 14), Vector3.new(stripe * 5, 0.15, z),
-				Color3.fromRGB(230,230,230), Enum.Material.SmoothPlastic)
+			p(map, Vector3.new(2,0.2,14), Vector3.new(stripe*4, 0.4, z), Color3.fromRGB(230,230,230))
+		end
+	end
+
+	-- 中央分離帯の植込み（南北）
+	for z = -260, 260, 50 do
+		p(map, Vector3.new(4,1.2,10), Vector3.new(0,0.6,z), Color3.fromRGB(20,70,20), Enum.Material.Grass)
+		-- 街路樹
+		p(map, Vector3.new(0.8,6,0.8), Vector3.new(0,3,z), Color3.fromRGB(60,40,20), Enum.Material.Wood)
+		p(map, Vector3.new(5,4,5), Vector3.new(0,7,z), Color3.fromRGB(20,60,20), Enum.Material.Grass)
+	end
+
+	-- ============================================
+	-- 街灯・消火栓・ゴミ箱
+	-- ============================================
+	for z = -260, 260, 35 do
+		streetLight(map, Vector3.new(-22,0,z))
+		streetLight(map, Vector3.new(22,0,z))
+	end
+	for z = -240, 240, 60 do
+		hydrant(map, Vector3.new(-22,0,z+10))
+		hydrant(map, Vector3.new(22,0,z-10))
+		dumpster(map, Vector3.new(-110,0,z))
+		dumpster(map, Vector3.new(110,0,z))
+	end
+
+	-- ============================================
+	-- 駐車車両（GTAスタイル）
+	-- ============================================
+	local carColors = {
+		Color3.fromRGB(200,30,30), Color3.fromRGB(30,30,180),
+		Color3.fromRGB(20,20,20),  Color3.fromRGB(180,180,180),
+		Color3.fromRGB(200,150,0), Color3.fromRGB(0,120,60),
+	}
+	for z = -220, 220, 28 do
+		if math.abs(z) > 20 then
+			car(map, Vector3.new(-22,1,z), 0, carColors[math.random(#carColors)])
+			car(map, Vector3.new(22,1,z),  180, carColors[math.random(#carColors)])
 		end
 	end
 
 	-- ============================================
-	-- 建物群（詳細ファサード付き）
+	-- トラフィックライト（交差点）
 	-- ============================================
-	local buildingConfigs = {
-		-- 左側ブロック
-		{Vector3.new(40, 50, 30), Vector3.new(-60, 25, -80),  "Dark stone grey", "Really black"},
-		{Vector3.new(35, 35, 30), Vector3.new(-65, 17, -30),  "Reddish brown",   "Dark stone grey"},
-		{Vector3.new(45, 60, 35), Vector3.new(-55, 30, 40),   "Dark stone grey", "Mid gray"},
-		{Vector3.new(30, 40, 25), Vector3.new(-70, 20, 100),  "Really black",    "Dark stone grey"},
-		{Vector3.new(50, 70, 40), Vector3.new(-55, 35, 170),  "Dark stone grey", "Reddish brown"},
-		-- 右側ブロック
-		{Vector3.new(40, 45, 30), Vector3.new(60, 22, -80),   "Dark stone grey", "Mid gray"},
-		{Vector3.new(35, 55, 35), Vector3.new(65, 27, -20),   "Reddish brown",   "Dark stone grey"},
-		{Vector3.new(45, 35, 25), Vector3.new(55, 17, 50),    "Really black",    "Mid gray"},
-		{Vector3.new(30, 50, 30), Vector3.new(70, 25, 120),   "Dark stone grey", "Reddish brown"},
-		{Vector3.new(50, 65, 40), Vector3.new(60, 32, 190),   "Dark stone grey", "Mid gray"},
-	}
-
-	for _, bc in ipairs(buildingConfigs) do
-		building(mapFolder, bc[1], bc[2], bc[3], bc[4])
+	for _, corner in ipairs({
+		Vector3.new(-20,0,-120), Vector3.new(20,0,-120),
+		Vector3.new(-20,0,0),    Vector3.new(20,0,0),
+		Vector3.new(-20,0,120),  Vector3.new(20,0,120),
+	}) do
+		p(map, Vector3.new(0.5,10,0.5), corner+Vector3.new(0,5,0), Color3.fromRGB(60,60,60), Enum.Material.Metal)
+		local box = p(map, Vector3.new(2,5,2), corner+Vector3.new(0,11,0), Color3.fromRGB(20,20,20))
+		neon(map, Vector3.new(1.2,1.2,0.2), (CFrame.new(corner)+Vector3.new(0,13,-1.1)).Position, Color3.fromRGB(255,30,30))
+		neon(map, Vector3.new(1.2,1.2,0.2), (CFrame.new(corner)+Vector3.new(0,11,-1.1)).Position, Color3.fromRGB(255,200,0))
+		neon(map, Vector3.new(1.2,1.2,0.2), (CFrame.new(corner)+Vector3.new(0,9,-1.1)).Position, Color3.fromRGB(0,220,50))
 	end
 
 	-- ============================================
-	-- ネオンサイン群
+	-- 建物群（GTAスタイル — 道路に面して配置）
+	-- ============================================
+	local bldgs = {
+		-- 左ブロック（X < -20）
+		{Vector3.new(38,55,28), Vector3.new(-57,27,-180), Color3.fromRGB(65,65,70)},
+		{Vector3.new(32,38,25), Vector3.new(-54,19,-130), Color3.fromRGB(80,60,50)},
+		{Vector3.new(45,65,32), Vector3.new(-60,32,-70),  Color3.fromRGB(55,55,60)},
+		{Vector3.new(36,42,28), Vector3.new(-56,21,-10),  Color3.fromRGB(75,50,40)},
+		{Vector3.new(42,50,30), Vector3.new(-58,25,50),   Color3.fromRGB(60,60,65)},
+		{Vector3.new(38,60,28), Vector3.new(-56,30,120),  Color3.fromRGB(50,50,55)},
+		{Vector3.new(44,45,30), Vector3.new(-59,22,185),  Color3.fromRGB(70,55,45)},
+		-- 右ブロック（X > 20）
+		{Vector3.new(40,50,28), Vector3.new(57,25,-180),  Color3.fromRGB(60,60,65)},
+		{Vector3.new(34,62,25), Vector3.new(55,31,-125),  Color3.fromRGB(50,50,55)},
+		{Vector3.new(46,40,32), Vector3.new(60,20,-60),   Color3.fromRGB(75,60,50)},
+		{Vector3.new(38,55,28), Vector3.new(56,27,-5),    Color3.fromRGB(65,65,70)},
+		{Vector3.new(42,48,30), Vector3.new(59,24,55),    Color3.fromRGB(55,55,60)},
+		{Vector3.new(36,65,26), Vector3.new(55,32,125),   Color3.fromRGB(60,50,45)},
+		{Vector3.new(44,42,30), Vector3.new(60,21,188),   Color3.fromRGB(70,70,75)},
+	}
+	for _, b in ipairs(bldgs) do
+		building(map, b[1], b[2], b[3])
+	end
+
+	-- ============================================
+	-- ネオンサイン
 	-- ============================================
 	local signs = {
-		{Vector3.new(-35, 12, -90), "🍺 BAR NEON",            Color3.fromRGB(0, 200, 255)},
-		{Vector3.new(-35, 18, -40), "💃 CLUB 極",             Color3.fromRGB(255, 0, 150)},
-		{Vector3.new(-35, 10, 30),  "🎰 PACHINKO 夢王",       Color3.fromRGB(255, 220, 0)},
-		{Vector3.new(-35, 15, 90),  "🍜 ラーメン 深夜営業",   Color3.fromRGB(255, 100, 0)},
-		{Vector3.new(35, 12, -80),  "💹 両替 EXCHANGE",       Color3.fromRGB(0, 255, 100)},
-		{Vector3.new(35, 20, -20),  "🕹️ ARCADE UNDERGROUND",  Color3.fromRGB(150, 0, 255)},
-		{Vector3.new(35, 14, 60),   "💊 PHARMACY 24H",        Color3.fromRGB(100, 255, 255)},
-		{Vector3.new(35, 16, 130),  "🔪 質屋 PAWN",           Color3.fromRGB(255, 50, 50)},
+		{Vector3.new(-37,14,-185), "🍺 BAR NEON",              Color3.fromRGB(0,210,255)},
+		{Vector3.new(-37,20,-130), "💃 CLUB 極 —OPEN—",       Color3.fromRGB(255,0,160)},
+		{Vector3.new(-37,12,-70),  "🎰 PACHINKO 夢王",        Color3.fromRGB(255,220,0)},
+		{Vector3.new(-37,16,-10),  "🍜 深夜ラーメン 24H",     Color3.fromRGB(255,120,0)},
+		{Vector3.new(-37,14,50),   "💊 PHARMACY",              Color3.fromRGB(80,255,255)},
+		{Vector3.new(-37,18,120),  "🔞 ADULT CLUB",            Color3.fromRGB(255,0,100)},
+		{Vector3.new(37,14,-180),  "💹 両替 EXCHANGE",        Color3.fromRGB(0,255,80)},
+		{Vector3.new(37,22,-125),  "🕹️ ARCADE UNDERGROUND",   Color3.fromRGB(180,0,255)},
+		{Vector3.new(37,14,-60),   "🔪 質屋 PAWN SHOP",       Color3.fromRGB(255,60,60)},
+		{Vector3.new(37,18,-5),    "🍣 SUSHI BAR 24H",        Color3.fromRGB(255,180,0)},
+		{Vector3.new(37,14,55),    "🎤 KARAOKE ルーム",       Color3.fromRGB(255,80,200)},
+		{Vector3.new(37,20,125),   "🛒 コンビニ OPEN",        Color3.fromRGB(0,180,255)},
 	}
-	for _, s in ipairs(signs) do
-		neonSign(mapFolder, s[1], s[2], s[3])
-	end
+	for _, s in ipairs(signs) do neonSign(map, s[1], s[2], s[3]) end
 
 	-- ============================================
-	-- 路地裏
+	-- 路地裏（両脇）
 	-- ============================================
-	for _, cfg in ipairs({
-		{Vector3.new(12, 0.5, 200), Vector3.new(-95, 0.25, 10)},
-		{Vector3.new(12, 0.5, 200), Vector3.new(95, 0.25, 10)},
-	}) do
-		part(mapFolder, cfg[1], cfg[2], "Really black", Enum.Material.SmoothPlastic)
-	end
-	-- ゴミ箱・バリケード
-	for z = -80, 160, 30 do
-		for _, x in ipairs({-90, 90}) do
-			part(mapFolder, Vector3.new(2,3,2), Vector3.new(x,1.5,z),
-				"Dark stone grey", Enum.Material.Metal)
+	for _, x in ipairs({-100, 100}) do
+		p(map, Vector3.new(20,0.3,600), Vector3.new(x,0.15,0), Color3.fromRGB(25,25,28), Enum.Material.SmoothPlastic)
+		-- 路地ネオン・ドラム缶
+		for z = -200, 200, 40 do
+			-- ドラム缶（赤く光る）
+			local drum = neon(map, Vector3.new(1.5,2,1.5), Vector3.new(x,1,z), Color3.fromRGB(180,30,0), 0.1)
+			light(drum, 8, 1.5, Color3.fromRGB(255,80,0))
+			-- 電線
+			p(map, Vector3.new(0.15,0.15,20), Vector3.new(x,14,z), Color3.fromRGB(15,15,15), Enum.Material.Metal)
+		end
+		-- 路地グラフィティ（neonで代用）
+		for z = -180, 160, 70 do
+			local grfColor = ({
+				Color3.fromRGB(255,0,100), Color3.fromRGB(0,200,255), Color3.fromRGB(255,200,0)
+			})[math.random(3)]
+			neon(map, Vector3.new(8,3,0.2), Vector3.new(x + (x>0 and -8 or 8), 3, z), grfColor, 0.2)
 		end
 	end
-	-- 路地裏の電線
-	for z = -80, 140, 40 do
-		colorPart(mapFolder, Vector3.new(0.15, 0.15, 12), Vector3.new(-95, 12, z),
-			Color3.fromRGB(20,20,20), Enum.Material.Metal)
-		colorPart(mapFolder, Vector3.new(0.15, 0.15, 12), Vector3.new(95, 12, z),
-			Color3.fromRGB(20,20,20), Enum.Material.Metal)
-	end
 
 	-- ============================================
-	-- 警察本部（北側）
+	-- 警察本部（北側）GTAスタイル
 	-- ============================================
-	local policeHQ = Instance.new("Folder")
-	policeHQ.Name  = "PoliceHQ"
-	policeHQ.Parent = mapFolder
+	local policeFolder = Instance.new("Folder"); policeFolder.Name = "PoliceHQ"; policeFolder.Parent = map
 
-	-- メイン建物
-	colorPart(policeHQ, Vector3.new(60, 30, 40), Vector3.new(0, 15, -170),
-		Color3.fromRGB(80, 90, 100), Enum.Material.SmoothPlastic)
+	-- メイン庁舎
+	p(policeFolder, Vector3.new(70,35,50), Vector3.new(0,17,-215), Color3.fromRGB(100,105,115))
 	-- 柱（玄関前）
-	for _, cx in ipairs({-22, -11, 0, 11, 22}) do
-		colorPart(policeHQ, Vector3.new(2, 14, 2), Vector3.new(cx, 7, -151),
-			Color3.fromRGB(200, 200, 210), Enum.Material.SmoothPlastic)
+	for _, cx in ipairs({-24,-12,0,12,24}) do
+		p(policeFolder, Vector3.new(2,18,2), Vector3.new(cx,9,-191), Color3.fromRGB(200,205,210), Enum.Material.SmoothPlastic)
 	end
 	-- 階段
-	for step = 1, 4 do
-		colorPart(policeHQ, Vector3.new(50, 0.5, 2), Vector3.new(0, step * 0.5, -150 + step * 1.5),
-			Color3.fromRGB(180,180,190), Enum.Material.SmoothPlastic)
+	for st = 1, 5 do
+		p(policeFolder, Vector3.new(55,0.5,2), Vector3.new(0,st*0.6,-191+st*2), Color3.fromRGB(190,190,195))
 	end
-	-- 入口の青いライン
-	neon(policeHQ, Vector3.new(60, 0.5, 40.5), Vector3.new(0, 0.5, -150),
-		Color3.fromRGB(30, 100, 255), 0.3)
-	neonSign(policeHQ, Vector3.new(0, 32, -170), "🚔 POLICE STATION",
-		Color3.fromRGB(50, 130, 255))
-	-- 国旗ポール
-	colorPart(policeHQ, Vector3.new(0.5, 15, 0.5), Vector3.new(-25, 7.5, -151),
-		Color3.fromRGB(100,100,100), Enum.Material.Metal)
-	neon(policeHQ, Vector3.new(5, 3, 0.2), Vector3.new(-22.5, 14, -151),
-		Color3.fromRGB(255,50,50), 0.2)
+	-- 窓
+	for row = 1, 5 do
+		for col = 1, 8 do
+			local wx = -28 + col*7
+			local wy = -215 + 17 - 35/2 + row*5 + 1
+			neon(policeFolder, Vector3.new(3,2.5,0.2), Vector3.new(wx, wy, -191.1), Color3.fromRGB(200,220,255), 0.2)
+		end
+	end
+	-- 入口ネオン
+	neon(policeFolder, Vector3.new(70,0.4,51), Vector3.new(0,0.5,-215), Color3.fromRGB(30,100,255), 0.2)
+	neonSign(policeFolder, Vector3.new(0,37,-215), "🚔 POLICE DEPARTMENT", Color3.fromRGB(60,140,255), Vector3.new(20,4,0.4))
+	-- 国旗
+	p(policeFolder, Vector3.new(0.4,18,0.4), Vector3.new(-28,9,-192), Color3.fromRGB(100,100,100), Enum.Material.Metal)
+	-- 駐車中のパトカー
+	policeCar(policeFolder, Vector3.new(-18,1,-192), 0)
+	policeCar(policeFolder, Vector3.new(-26,1,-192), 0)
+	policeCar(policeFolder, Vector3.new(18,1,-192), 180)
 
 	-- 警察署内部
-	local policeInt, policeSpawn = makeInterior(mapFolder, "PoliceHQ",
-		0, -170, 50, 35, 12, Color3.fromRGB(80,90,100), Color3.fromRGB(160,160,170))
-	-- 取調室の机・椅子
-	colorPart(policeInt, Vector3.new(6, 1, 3), Vector3.new(10, interiorY + 1.5, -170),
-		Color3.fromRGB(100,70,40), Enum.Material.WoodPlanks)
-	colorPart(policeInt, Vector3.new(6, 1, 3), Vector3.new(-10, interiorY + 1.5, -170),
-		Color3.fromRGB(100,70,40), Enum.Material.WoodPlanks)
-	-- セル（牢屋）格子
-	for i = 0, 4 do
-		colorPart(policeInt, Vector3.new(0.2, 10, 0.2), Vector3.new(-20, interiorY + 5, -160 + i * 3),
-			Color3.fromRGB(80,80,80), Enum.Material.Metal)
+	local policeInt, policeSpawn = makeInterior(map, "PoliceHQ",
+		0, -215, 60, 45, 14, Color3.fromRGB(90,95,105), Color3.fromRGB(160,160,165))
+	-- 受付カウンター
+	p(policeInt, Vector3.new(25,1.5,4), Vector3.new(0,INTERIOR_Y+1.5,-215), Color3.fromRGB(100,80,60), Enum.Material.WoodPlanks)
+	-- 独房の格子
+	for i = 0, 5 do
+		p(policeInt, Vector3.new(0.2,12,0.2), Vector3.new(-20+i*3, INTERIOR_Y+6, -200), Color3.fromRGB(60,60,60), Enum.Material.Metal)
 	end
-	neonSign(policeInt, Vector3.new(0, interiorY + 10, -185), "🚔 POLICE HQ INTERIOR",
-		Color3.fromRGB(50,130,255), Vector3.new(16,3,0.5))
-	makeDoor(policeHQ, Vector3.new(0, 2.5, -150), policeSpawn, Vector3.new(0, 0, -150), policeInt)
+	-- 証拠ロッカー
+	for i = -2, 2 do
+		p(policeInt, Vector3.new(3,8,1.5), Vector3.new(i*4, INTERIOR_Y+4.5, -238), Color3.fromRGB(60,70,80))
+		neon(policeInt, Vector3.new(2.5,0.3,0.3), Vector3.new(i*4, INTERIOR_Y+8.5, -237.5), Color3.fromRGB(0,100,255), 0.1)
+	end
+	neonSign(policeInt, Vector3.new(0,INTERIOR_Y+12,-235), "🚔 POLICE HQ", Color3.fromRGB(60,140,255), Vector3.new(14,3,0.4))
+	makeDoor(policeFolder, Vector3.new(0,2.5,-191), policeSpawn, Vector3.new(0,0,-191), policeInt, Color3.fromRGB(0,100,255))
 
 	-- ============================================
 	-- マフィアアジト（南東）
 	-- ============================================
-	local mafia = Instance.new("Folder")
-	mafia.Name   = "MafiaBase"
-	mafia.Parent = mapFolder
+	local mafiaFolder = Instance.new("Folder"); mafiaFolder.Name = "MafiaBase"; mafiaFolder.Parent = map
 
-	colorPart(mafia, Vector3.new(40, 25, 40), Vector3.new(130, 12, 130),
-		Color3.fromRGB(25,25,25), Enum.Material.SmoothPlastic)
-	-- 窓（暗い）
-	for row = 1, 4 do
-		for col = 1, 5 do
-			local wlit = math.random() > 0.6
-			neon(mafia, Vector3.new(3, 2, 0.3),
-				Vector3.new(110 + col * 6, 5 + row * 5, 111),
-				wlit and Color3.fromRGB(255,180,80) or Color3.fromRGB(30,30,30),
-				wlit and 0.2 or 0.7)
-		end
+	p(mafiaFolder, Vector3.new(55,30,45), Vector3.new(170,15,185), Color3.fromRGB(20,18,18))
+	-- 防弾シャッター風外壁
+	for i = 0, 4 do
+		p(mafiaFolder, Vector3.new(55,1.5,0.5), Vector3.new(170, 2+i*3, 163), Color3.fromRGB(35,35,35), Enum.Material.Metal)
 	end
-	-- 入口の赤いライン
-	neon(mafia, Vector3.new(40, 0.5, 40.5), Vector3.new(130, 0.5, 110),
-		Color3.fromRGB(200, 20, 20), 0.3)
-	neonSign(mafia, Vector3.new(130, 27, 130), "🔪 SYNDICATE HQ",
-		Color3.fromRGB(255, 30, 30))
+	-- セキュリティカメラ
+	p(mafiaFolder, Vector3.new(0.6,0.6,1), Vector3.new(143,26,163), Color3.fromRGB(20,20,20))
+	p(mafiaFolder, Vector3.new(0.6,0.6,1), Vector3.new(197,26,163), Color3.fromRGB(20,20,20))
 	-- フェンス
-	for i = 0, 8 do
-		colorPart(mafia, Vector3.new(0.3, 5, 0.3), Vector3.new(110 + i * 5, 2.5, 109),
-			Color3.fromRGB(50,50,50), Enum.Material.Metal)
+	for i = 0, 10 do
+		p(mafiaFolder, Vector3.new(0.3,6,0.3), Vector3.new(143+i*5.5,3,162), Color3.fromRGB(40,40,40), Enum.Material.Metal)
+		neon(mafiaFolder, Vector3.new(5,0.1,0.1), Vector3.new(143+i*5.5+2.75,5.8,162), Color3.fromRGB(255,0,0), 0.1)
 	end
+	neon(mafiaFolder, Vector3.new(55,0.4,45.5), Vector3.new(170,0.5,163), Color3.fromRGB(180,0,0), 0.15)
+	neonSign(mafiaFolder, Vector3.new(170,32,185), "🔪 SYNDICATE HQ", Color3.fromRGB(255,20,20), Vector3.new(18,4,0.4))
+	-- 黒いSUV
+	car(mafiaFolder, Vector3.new(155,1,165), 90, Color3.fromRGB(15,15,15), Color3.fromRGB(10,10,10))
+	car(mafiaFolder, Vector3.new(185,1,165), 90, Color3.fromRGB(15,15,15), Color3.fromRGB(10,10,10))
 
 	-- マフィアアジト内部
-	local mafiaInt, mafiaSpawn = makeInterior(mapFolder, "MafiaBase",
-		130, 130, 35, 30, 10, Color3.fromRGB(20,15,15), Color3.fromRGB(60,40,20))
-	colorPart(mafiaInt, Vector3.new(8, 1, 5), Vector3.new(130, interiorY + 1.5, 130),
-		Color3.fromRGB(60,40,20), Enum.Material.WoodPlanks)
-	colorPart(mafiaInt, Vector3.new(10, 8, 0.5), Vector3.new(130, interiorY + 5, 143),
-		Color3.fromRGB(20,20,20), Enum.Material.SmoothPlastic)  -- 壁金庫
-	neon(mafiaInt, Vector3.new(6, 4, 0.3), Vector3.new(130, interiorY + 5, 143.3),
-		Color3.fromRGB(200,10,10), 0.3)
-	neonSign(mafiaInt, Vector3.new(130, interiorY + 8, 116), "🔪 SYNDICATE OFFICE",
-		Color3.fromRGB(255,30,30), Vector3.new(16,3,0.5))
-	makeDoor(mafia, Vector3.new(130, 2.5, 110), mafiaSpawn, Vector3.new(130, 0, 110), mafiaInt)
+	local mafiaInt, mafiaSpawn = makeInterior(map, "MafiaBase",
+		170, 185, 50, 40, 12, Color3.fromRGB(18,12,12), Color3.fromRGB(50,35,20))
+	p(mafiaInt, Vector3.new(12,1.5,5), Vector3.new(170,INTERIOR_Y+1.5,185), Color3.fromRGB(50,35,20), Enum.Material.WoodPlanks)
+	-- 金庫（大型）
+	p(mafiaInt, Vector3.new(8,10,2), Vector3.new(170,INTERIOR_Y+5.5,204), Color3.fromRGB(30,30,30))
+	neon(mafiaInt, Vector3.new(5,3,0.3), Vector3.new(170,INTERIOR_Y+6,203.1), Color3.fromRGB(200,0,0), 0.2)
+	-- 武器ラック
+	for i = -2, 2 do
+		p(mafiaInt, Vector3.new(0.3,4,1), Vector3.new(145+i*4, INTERIOR_Y+3, 168), Color3.fromRGB(40,40,40), Enum.Material.Metal)
+	end
+	-- ルーレットテーブル（カジノ要素）
+	neon(mafiaInt, Vector3.new(10,0.3,6), Vector3.new(185,INTERIOR_Y+1.6,185), Color3.fromRGB(0,120,30), 0.1)
+	neonSign(mafiaInt, Vector3.new(170,INTERIOR_Y+10,167), "🔪 SYNDICATE OFFICE", Color3.fromRGB(255,20,20), Vector3.new(16,3,0.4))
+	makeDoor(mafiaFolder, Vector3.new(170,2.5,163), mafiaSpawn, Vector3.new(170,0,163), mafiaInt, Color3.fromRGB(220,0,0))
 
 	-- ============================================
 	-- ナイトクラブ街（南西）
 	-- ============================================
-	local club = Instance.new("Folder")
-	club.Name   = "NightclubDistrict"
-	club.Parent = mapFolder
+	local clubFolder = Instance.new("Folder"); clubFolder.Name = "NightclubDistrict"; clubFolder.Parent = map
 
-	colorPart(club, Vector3.new(50, 20, 50), Vector3.new(-130, 10, -130),
-		Color3.fromRGB(20,15,30), Enum.Material.SmoothPlastic)
-	-- クラブ外壁装飾ライン
-	for i = 1, 4 do
-		local clr = ({Color3.fromRGB(255,0,150), Color3.fromRGB(0,200,255),
-			Color3.fromRGB(150,0,255), Color3.fromRGB(255,150,0)})[i]
-		neon(club, Vector3.new(50, 0.5, 51), Vector3.new(-130, i*4, -130), clr, 0.1)
-	end
-	neonSign(club, Vector3.new(-130, 23, -130), "💃 NIGHTCLUB DISTRICT",
-		Color3.fromRGB(255, 0, 200))
-	local clubColors = {
-		Color3.fromRGB(255,0,150), Color3.fromRGB(0,200,255),
-		Color3.fromRGB(150,0,255), Color3.fromRGB(255,150,0),
-	}
-	for i, c in ipairs(clubColors) do
-		local a = math.rad((i-1) * 90)
-		local lp = neon(club, Vector3.new(1,1,1),
-			Vector3.new(-130 + math.cos(a)*20, 2, -130 + math.sin(a)*20), c)
-		local pl = Instance.new("PointLight")
-		pl.Range = 30; pl.Brightness = 4; pl.Color = c
-		pl.Parent = lp
+	p(clubFolder, Vector3.new(60,22,55), Vector3.new(-170,11,-185), Color3.fromRGB(18,12,25))
+	-- 外壁カラーストライプ
+	local stripeCols = {Color3.fromRGB(255,0,160), Color3.fromRGB(0,180,255), Color3.fromRGB(150,0,255), Color3.fromRGB(255,120,0)}
+	for i, c in ipairs(stripeCols) do
+		neon(clubFolder, Vector3.new(60,0.4,55.3), Vector3.new(-170,i*4,-185), c, 0.05)
 	end
 	-- 入口アーチ
-	colorPart(club, Vector3.new(10, 0.5, 1), Vector3.new(-130, 9, -106),
-		Color3.fromRGB(40,20,40), Enum.Material.SmoothPlastic)
-	for _, x in ipairs({-135, -125}) do
-		colorPart(club, Vector3.new(1, 9, 1), Vector3.new(x, 4.5, -106),
-			Color3.fromRGB(40,20,40), Enum.Material.SmoothPlastic)
+	p(clubFolder, Vector3.new(12,0.8,1),  Vector3.new(-170,11,-162.6), Color3.fromRGB(30,20,40))
+	p(clubFolder, Vector3.new(1,10,1),    Vector3.new(-176,5,-162.6),  Color3.fromRGB(30,20,40))
+	p(clubFolder, Vector3.new(1,10,1),    Vector3.new(-164,5,-162.6),  Color3.fromRGB(30,20,40))
+	-- 看板
+	neonSign(clubFolder, Vector3.new(-170,25,-185), "💃 NIGHTCLUB DISTRICT", Color3.fromRGB(255,0,200), Vector3.new(20,4,0.4))
+	-- クラブライト（外）
+	for i, c in ipairs(stripeCols) do
+		local a = math.rad((i-1)*90)
+		local lp = neon(clubFolder, Vector3.new(1,1,1), Vector3.new(-170+math.cos(a)*22,2,-185+math.sin(a)*22), c)
+		light(lp, 35, 5, c)
 	end
+	-- 車（クラブ前）
+	car(clubFolder, Vector3.new(-155,1,-164), 90, Color3.fromRGB(200,30,30))
+	car(clubFolder, Vector3.new(-185,1,-164), 90, Color3.fromRGB(255,200,0))
 
 	-- ナイトクラブ内部
-	local clubInt, clubSpawn = makeInterior(mapFolder, "Nightclub",
-		-130, -130, 45, 40, 10, Color3.fromRGB(20,10,30), Color3.fromRGB(30,20,40))
-	-- ダンスフロア（光るタイル）
-	for row = -2, 2 do
-		for col = -2, 2 do
-			local tileClr = ({Color3.fromRGB(255,0,150), Color3.fromRGB(0,200,255),
-				Color3.fromRGB(150,0,255), Color3.fromRGB(255,100,0), Color3.fromRGB(0,255,100)})[math.random(1,5)]
-			neon(clubInt, Vector3.new(4,0.3,4), Vector3.new(-130+col*5, interiorY+0.65, -130+row*5),
-				tileClr, 0.2)
+	local clubInt, clubSpawn = makeInterior(map, "Nightclub",
+		-170, -185, 55, 48, 12, Color3.fromRGB(15,8,25), Color3.fromRGB(25,15,35))
+	-- ダンスフロア（光るグリッド）
+	for row = -3, 3 do
+		for col = -3, 3 do
+			local tc = stripeCols[math.random(#stripeCols)]
+			neon(clubInt, Vector3.new(4.5,0.2,4.5), Vector3.new(-170+col*5,INTERIOR_Y+0.6,-185+row*5), tc, 0.1)
 		end
 	end
 	-- バーカウンター
-	colorPart(clubInt, Vector3.new(20, 1, 3), Vector3.new(-130, interiorY + 1.5, -148),
-		Color3.fromRGB(80,50,20), Enum.Material.WoodPlanks)
-	colorPart(clubInt, Vector3.new(20, 5, 2), Vector3.new(-130, interiorY + 4, -149),
-		Color3.fromRGB(20,10,30), Enum.Material.SmoothPlastic)
-	-- クラブライト
-	for i, c in ipairs(clubColors) do
-		local lp = neon(clubInt, Vector3.new(1,1,1),
-			Vector3.new(-130 + (i-2.5)*10, interiorY + 9, -130), c)
-		local pl = Instance.new("PointLight")
-		pl.Range = 20; pl.Brightness = 3; pl.Color = c
-		pl.Parent = lp
+	p(clubInt, Vector3.new(25,1.5,4), Vector3.new(-170,INTERIOR_Y+1.5,-207), Color3.fromRGB(60,40,20), Enum.Material.WoodPlanks)
+	p(clubInt, Vector3.new(25,6,3.5), Vector3.new(-170,INTERIOR_Y+4.5,-208.5), Color3.fromRGB(20,10,30))
+	-- バーグラス棚（ネオン）
+	for i = -3, 3 do
+		neon(clubInt, Vector3.new(0.6,0.6,0.6), Vector3.new(-170+i*4,INTERIOR_Y+6,-207.2), Color3.fromRGB(255,220,100), 0.1)
 	end
-	neonSign(clubInt, Vector3.new(-130, interiorY + 8, -112), "💃 CLUB FLOOR",
-		Color3.fromRGB(255,0,200), Vector3.new(14,3,0.5))
-	makeDoor(club, Vector3.new(-130, 2.5, -106), clubSpawn, Vector3.new(-130, 0, -106), clubInt)
+	-- ミラーボール
+	neon(clubInt, Vector3.new(2.5,2.5,2.5), Vector3.new(-170,INTERIOR_Y+11,-185), Color3.fromRGB(255,255,255), 0.3)
+	for i, c in ipairs(stripeCols) do
+		light(neon(clubInt, Vector3.new(0.5,0.5,0.5),
+			Vector3.new(-170+math.cos(math.rad(i*90))*5, INTERIOR_Y+11, -185+math.sin(math.rad(i*90))*5), c, 0.2),
+			20, 6, c)
+	end
+	neonSign(clubInt, Vector3.new(-170,INTERIOR_Y+10,-163), "💃 DANCE FLOOR", Color3.fromRGB(255,0,200), Vector3.new(14,3,0.4))
+	makeDoor(clubFolder, Vector3.new(-170,2.5,-163), clubSpawn, Vector3.new(-170,0,-163), clubInt, Color3.fromRGB(255,0,200))
 
 	-- ============================================
-	-- ATM（強盗ターゲット）
+	-- ATM / 強盗ターゲット
 	-- ============================================
-	local atm = colorPart(mapFolder, Vector3.new(2, 4, 1.5),
-		Vector3.new(40, 2, 0), Color3.fromRGB(60,60,60), Enum.Material.Metal)
-	atm.Name = "ATM_Target"
-	atm:SetAttribute("type", "heist_atm")
-	colorPart(mapFolder, Vector3.new(1.8, 2, 0.2), Vector3.new(40, 2.5, -0.65),
-		Color3.fromRGB(0,150,80), Enum.Material.Neon)
-	local atmSign = Instance.new("BillboardGui")
-	atmSign.Size = UDim2.new(0, 100, 0, 30)
-	atmSign.StudsOffset = Vector3.new(0, 3, 0)
-	atmSign.Parent = atm
-	local atmLabel = Instance.new("TextLabel")
-	atmLabel.Size                   = UDim2.new(1,0,1,0)
-	atmLabel.BackgroundTransparency = 1
-	atmLabel.Text                   = "🏧 ATM"
-	atmLabel.TextColor3             = Color3.fromRGB(0,255,100)
-	atmLabel.TextScaled             = true
-	atmLabel.Font                   = Enum.Font.GothamBold
-	atmLabel.Parent                 = atmSign
+	local atm = p(map, Vector3.new(2,4,1.5), Vector3.new(40,2.5,20), Color3.fromRGB(50,50,55), Enum.Material.Metal)
+	atm.Name = "ATM_Target"; atm:SetAttribute("type", "heist_atm")
+	neon(map, Vector3.new(1.6,2.2,0.2), Vector3.new(40,2.6,19.3), Color3.fromRGB(0,160,80), 0.1)
+	local atmBill = Instance.new("BillboardGui"); atmBill.Size = UDim2.new(0,100,0,28)
+	atmBill.StudsOffset = Vector3.new(0,3,0); atmBill.Parent = atm
+	local atmLbl = Instance.new("TextLabel"); atmLbl.Size = UDim2.new(1,0,1,0)
+	atmLbl.BackgroundTransparency = 1; atmLbl.Text = "🏧 ATM"
+	atmLbl.TextColor3 = Color3.fromRGB(0,255,100); atmLbl.TextScaled = true
+	atmLbl.Font = Enum.Font.GothamBold; atmLbl.Parent = atmBill
 
-	print("🗺️ 歌舞伎町マップ生成完了（内部構造・詳細建物付き）！")
+	print("🗺️ GTAスタイル歌舞伎町マップ生成完了！")
 end
 
 return MapModule

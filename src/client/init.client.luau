@@ -204,7 +204,7 @@ local missionPanel = makeFrame(screenGui,
 	UDim2.new(0.77, 0, 0.07, 0),
 	Colors.bg, 0.1, 10)
 missionPanel.Name    = "MissionPanel"
-missionPanel.Visible = false
+missionPanel.Visible = false  -- 勢力参加後に表示
 
 makeLabel(missionPanel, "📋 ミッション",
 	UDim2.new(1,0,0.1,0), UDim2.new(0,0,0.01,0),
@@ -282,6 +282,10 @@ updateUIEvent.OnClientEvent:Connect(function(data)
 		factionLabel.TextColor3 = factionColors[data.factionId] or Colors.white
 		moneyLabel.Text         = "¥" .. tostring(data.money)
 		missionPanel.Visible    = true
+
+		-- BGMを勢力テーマに切り替え
+		local bgmKey = data.factionId == 1 and "police" or data.factionId == 2 and "mafia" or "citizen"
+		SoundModule.playBGM(bgmKey)
 
 		-- ミッションリストをクリアして再構築
 		for _, child in ipairs(missionList:GetChildren()) do
@@ -424,6 +428,22 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	-- Mキーでミッションパネル開閉
 	if input.KeyCode == Enum.KeyCode.M then
 		missionPanel.Visible = not missionPanel.Visible
+	end
+end)
+
+-- ============================================
+-- サウンド初期化
+-- ============================================
+local SoundModule = require(script.SoundModule)
+SoundModule.startAmbient()
+SoundModule.playBGM("main")
+
+-- SFXイベント受信
+local sfxEvent = remotes:WaitForChild("SFX")
+sfxEvent.OnClientEvent:Connect(function(key)
+	SoundModule.playSFX(key)
+	if key == "join" then
+		-- 勢力参加後はそのBGMに切り替え
 	end
 end)
 
