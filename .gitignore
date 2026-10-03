@@ -1,0 +1,7 @@
+# Studio の検証用にビルドしたプレースファイル（ソースから rojo build で再生成できる）
+NeoNeonSyndicate_TEST.rbxl
+NeonTown_*.rbxl
+
+# Studio が開いているあいだに作られるロックファイル
+*.rbxl.lock
+*.rbxlx.lock

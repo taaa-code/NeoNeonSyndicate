@@ -4,6 +4,25 @@
 
 local MapModule = {}
 local Lighting  = game:GetService("Lighting")
+local Players   = game:GetService("Players")
+
+-- ============================================
+-- 生成スロットリング
+--
+-- 【修正】旧実装は数千パーツを一度に同期生成しており、
+--   Studio が15〜60秒フリーズしていた（実測）。
+--   一定数ごとに1フレーム譲ることで、フリーズせず段階的に街が現れる。
+-- ============================================
+local partsSinceYield = 0
+local YIELD_EVERY     = 250
+
+local function throttle()
+	partsSinceYield += 1
+	if partsSinceYield >= YIELD_EVERY then
+		partsSinceYield = 0
+		task.wait()
+	end
+end
 
 -- ============================================
 -- ヘルパー
@@ -15,22 +34,32 @@ local function p(parent, size, pos, color3, mat, trans)
 	pt.Material = mat or Enum.Material.SmoothPlastic
 	pt.Transparency = trans or 0
 	pt.Parent = parent
+	throttle()
 	return pt
 end
 
+-- 装飾用ネオン。当たり判定・Raycast・影を全て切って描画負荷を下げる
 local function neon(parent, size, pos, color3, trans)
 	local pt = Instance.new("Part")
 	pt.Size = size; pt.CFrame = CFrame.new(pos)
 	pt.Anchored = true; pt.Color = color3
 	pt.Material = Enum.Material.Neon
 	pt.Transparency = trans or 0
-	pt.CanCollide = false; pt.Parent = parent
+	pt.CanCollide = false
+	pt.CanQuery   = false   -- Raycast 対象から除外
+	pt.CanTouch   = false   -- Touched を発火させない
+	pt.CastShadow = false   -- Neon は発光体なので影は不要
+	pt.Parent = parent
+	throttle()
 	return pt
 end
 
+-- PointLight は Shadows=true だと1個ごとに影マップを焼くため非常に重い。
+-- 街灯・看板は雰囲気づくりが目的で影は要らないので明示的に切る。
 local function light(part, range, brightness, col)
 	local pl = Instance.new("PointLight")
 	pl.Range = range; pl.Brightness = brightness; pl.Color = col
+	pl.Shadows = false
 	pl.Parent = part
 end
 
@@ -164,12 +193,12 @@ end
 local function makeDoor(parent, groundPos, interiorSpawn, exitGroundPos, interiorFolder, doorColor)
 	doorColor = doorColor or Color3.fromRGB(0, 180, 255)
 
-	-- 地上ドアトリガー
+	-- 地上ドアトリガー（大きめで当たりやすい）
 	local trigger = Instance.new("Part")
-	trigger.Size = Vector3.new(4,5,1); trigger.CFrame = CFrame.new(groundPos)
+	trigger.Size = Vector3.new(8,8,2); trigger.CFrame = CFrame.new(groundPos)
 	trigger.Anchored = true; trigger.CanCollide = false
 	trigger.Color = doorColor; trigger.Material = Enum.Material.Neon
-	trigger.Transparency = 0.6; trigger.Parent = parent
+	trigger.Transparency = 0.5; trigger.Parent = parent
 	-- ドア枠
 	p(parent, Vector3.new(4.4,0.4,1.2), groundPos+Vector3.new(0,2.7,0), Color3.fromRGB(40,40,40), Enum.Material.Metal)
 	p(parent, Vector3.new(0.4,5,1.2),   groundPos+Vector3.new(-2.2,0,0), Color3.fromRGB(40,40,40), Enum.Material.Metal)
@@ -195,24 +224,55 @@ local function makeDoor(parent, groundPos, interiorSpawn, exitGroundPos, interio
 	eLbl.Text = "🚪 出る"; eLbl.TextColor3 = Color3.fromRGB(255,150,0)
 	eLbl.TextScaled = true; eLbl.Font = Enum.Font.GothamBold; eLbl.Parent = eBill
 
-	local cooldowns = {}
-	trigger.Touched:Connect(function(hit)
-		local char = hit.Parent; local hum = char and char:FindFirstChildOfClass("Humanoid")
+	-- ============================================
+	-- テレポート処理
+	--
+	-- 【修正1】旧実装は cooldowns[char] = true と Character を強参照でキーにしており、
+	--   死亡・リスポーンで破棄された Character が永久にテーブルに残っていた
+	--   （メモリリーク：Character丸ごとGCされない）。
+	--   → 弱参照テーブル（__mode="k"）にして、Characterが消えたら自動で外れるようにする。
+	--
+	-- 【修正2】Touched ハンドラ内で task.wait(2) しており、
+	--   ハンドラがyieldするとその間の Touched が取りこぼされていた。
+	--   → クールダウン解除は task.delay に逃がし、ハンドラは即座に返す。
+	-- ============================================
+	local cooldowns = setmetatable({}, { __mode = "k" })
+
+	local function teleport(hit, destination)
+		local char = hit.Parent
+		if not char then return end
+
+		-- NPC は対象外（プレイヤーのみ通す）
+		local player = Players:GetPlayerFromCharacter(char)
+		if not player then return end
+
+		local hum = char:FindFirstChildOfClass("Humanoid")
 		if not hum or hum.Health <= 0 then return end
-		local root = char:FindFirstChild("HumanoidRootPart"); if not root then return end
+		local root = char:FindFirstChild("HumanoidRootPart")
+		if not root then return end
+
 		if cooldowns[char] then return end
 		cooldowns[char] = true
-		root.CFrame = CFrame.new(interiorSpawn)
-		task.wait(2); cooldowns[char] = nil
+
+		-- 【実機検証で発見】移動中に転送されると慣性が残ったままになり、
+		--   転送先で歩き続けて床の外へ出てしまうことがあった。
+		--   転送前に速度と移動指示を打ち消しておく。
+		hum:Move(Vector3.zero)
+		root.AssemblyLinearVelocity  = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+
+		root.CFrame = CFrame.new(destination)
+
+		task.delay(2, function()
+			cooldowns[char] = nil
+		end)
+	end
+
+	trigger.Touched:Connect(function(hit)
+		teleport(hit, interiorSpawn)
 	end)
 	exitT.Touched:Connect(function(hit)
-		local char = hit.Parent; local hum = char and char:FindFirstChildOfClass("Humanoid")
-		if not hum or hum.Health <= 0 then return end
-		local root = char:FindFirstChild("HumanoidRootPart"); if not root then return end
-		if cooldowns[char] then return end
-		cooldowns[char] = true
-		root.CFrame = CFrame.new(exitGroundPos + Vector3.new(0,3,8))
-		task.wait(2); cooldowns[char] = nil
+		teleport(hit, exitGroundPos + Vector3.new(0, 3, 8))
 	end)
 end
 
@@ -279,7 +339,11 @@ local function streetLight(parent, pos)
 		Color3.fromRGB(70,70,70), Enum.Material.Metal)
 	local lamp = neon(parent, Vector3.new(2,0.6,2), pos+Vector3.new(0,12,-5),
 		Color3.fromRGB(255,230,160))
-	light(lamp, 30, 2.5, Color3.fromRGB(255,210,120))
+	-- 【実機検証で発見】明るさ2.5・半径30の街灯を35stud間隔で並べていたため、
+	--   光が重なって路面が白飛びし、「ネオンの夜の街」に見えなくなっていた。
+	--   1本あたりを弱めて、足元だけを照らす街灯にする。
+	--   暗くなったぶん、看板のネオンが相対的に際立つ。
+	light(lamp, 24, 1.1, Color3.fromRGB(255,205,120))
 end
 
 -- 消火栓
@@ -300,15 +364,59 @@ end
 function MapModule.buildMap(mapParent)
 	local map = Instance.new("Folder"); map.Name = "NeoNeonMap"; map.Parent = mapParent
 
-	-- ライティング（GTA夜）
-	Lighting.Ambient        = Color3.fromRGB(40, 25, 60)
-	Lighting.Brightness     = 0.35
-	Lighting.FogColor       = Color3.fromRGB(20, 10, 40)
-	Lighting.FogEnd         = 280
-	Lighting.FogStart       = 100
+	-- ============================================
+	-- ストリーミングについて
+	--
+	-- 【実機検証で判明】ここで workspace.StreamingEnabled = true としても
+	--   実行時には反映されない（Roblox が実行時の変更を許可していない）。
+	--   pcall で握りつぶしていたため「設定できたつもり」になっていたが、
+	--   実測すると StreamingEnabled = false のままだった。
+	--   → 正しい設定場所は default.project.json の Workspace プロパティ。
+	--     そちらへ移したので、ここでは何もしない。
+	-- ============================================
+
+	-- ============================================
+	-- ライティング（ネオンの夜）
+	--
+	-- 【実機検証で発見】街灯の光が重なって路面が白飛びし、
+	--   ネオン街というより霧の中の明るい空き地に見えていた。
+	--   露出を少し下げ、色補正で彩度と締まりを足すことで、
+	--   「暗い街に色つきの看板が浮かぶ」絵に寄せる。
+	-- ============================================
+	Lighting.Ambient        = Color3.fromRGB(32, 20, 52)
+	Lighting.Brightness     = 0.3
+	Lighting.FogColor       = Color3.fromRGB(18, 9, 36)
+	Lighting.FogEnd         = 300
+	Lighting.FogStart       = 110
 	Lighting.GlobalShadows  = true
-	Lighting.OutdoorAmbient = Color3.fromRGB(15, 8, 30)
+	Lighting.OutdoorAmbient = Color3.fromRGB(12, 7, 26)
 	Lighting.TimeOfDay      = "23:30:00"
+	Lighting.ExposureCompensation = -0.3   -- 全体の露出を少し下げて白飛びを止める
+
+	-- 既存のエフェクトが残っていると二重にかかるので、一度片付けてから足す
+	for _, fx in ipairs(Lighting:GetChildren()) do
+		if fx:IsA("ColorCorrectionEffect") or fx:IsA("BloomEffect") then
+			fx:Destroy()
+		end
+	end
+
+	-- 色補正：暗部を締めて、ネオンの色を鮮やかに見せる
+	local cc = Instance.new("ColorCorrectionEffect")
+	cc.Name       = "NeonGrade"
+	cc.Brightness = -0.02
+	cc.Contrast   = 0.16
+	cc.Saturation = 0.22
+	cc.TintColor  = Color3.fromRGB(226, 232, 255)   -- ごくわずかに青寄り
+	cc.Parent     = Lighting
+
+	-- ブルーム：しきい値を高めにして、看板やネオンだけを光らせる
+	-- （low にすると路面まで滲んで、また白飛びして見える）
+	local bloom = Instance.new("BloomEffect")
+	bloom.Name      = "NeonBloom"
+	bloom.Intensity = 0.8
+	bloom.Size      = 20
+	bloom.Threshold = 1.6
+	bloom.Parent    = Lighting
 
 	-- SpawnLocation（Workspace直下）
 	local spawn = Instance.new("SpawnLocation")
@@ -470,19 +578,28 @@ function MapModule.buildMap(mapParent)
 	-- ============================================
 	-- ネオンサイン
 	-- ============================================
+	-- ============================================
+	-- 【この版での修正】親子で遊べるゲームにするため、
+	--   Roblox のコンテンツポリシーに抵触しうる看板を差し替えた：
+	--     ・"🔞 ADULT CLUB"    → 年齢制限コンテンツの表示。審査で止まる可能性がある
+	--     ・"🎰 PACHINKO 夢王" → ギャンブルの表現
+	--     ・"🔪 質屋 PAWN SHOP" → 刃物の絵文字
+	--   ネオン街の景観そのものは維持し、店の種類だけを健全なものへ変えている
+	-- ============================================
 	local signs = {
-		{Vector3.new(-37,14,-185), "🍺 BAR NEON",              Color3.fromRGB(0,210,255)},
-		{Vector3.new(-37,20,-130), "💃 CLUB 極 —OPEN—",       Color3.fromRGB(255,0,160)},
-		{Vector3.new(-37,12,-70),  "🎰 PACHINKO 夢王",        Color3.fromRGB(255,220,0)},
-		{Vector3.new(-37,16,-10),  "🍜 深夜ラーメン 24H",     Color3.fromRGB(255,120,0)},
-		{Vector3.new(-37,14,50),   "💊 PHARMACY",              Color3.fromRGB(80,255,255)},
-		{Vector3.new(-37,18,120),  "🔞 ADULT CLUB",            Color3.fromRGB(255,0,100)},
-		{Vector3.new(37,14,-180),  "💹 両替 EXCHANGE",        Color3.fromRGB(0,255,80)},
-		{Vector3.new(37,22,-125),  "🕹️ ARCADE UNDERGROUND",   Color3.fromRGB(180,0,255)},
-		{Vector3.new(37,14,-60),   "🔪 質屋 PAWN SHOP",       Color3.fromRGB(255,60,60)},
-		{Vector3.new(37,18,-5),    "🍣 SUSHI BAR 24H",        Color3.fromRGB(255,180,0)},
-		{Vector3.new(37,14,55),    "🎤 KARAOKE ルーム",       Color3.fromRGB(255,80,200)},
-		{Vector3.new(37,20,125),   "🛒 コンビニ OPEN",        Color3.fromRGB(0,180,255)},
+		-- 低学年向け：子供が「行ってみたい」と思えるお店に。文字はカタカナ・ひらがな中心
+		{Vector3.new(-37,14,-185), "🍹 ジュースバー",         Color3.fromRGB(0,210,255)},
+		{Vector3.new(-37,20,-130), "🎤 カラオケ",             Color3.fromRGB(255,0,160)},
+		{Vector3.new(-37,12,-70),  "🎳 ボウリング",           Color3.fromRGB(255,220,0)},
+		{Vector3.new(-37,16,-10),  "🍜 ラーメンやさん",       Color3.fromRGB(255,120,0)},
+		{Vector3.new(-37,14,50),   "📚 ほんやさん",           Color3.fromRGB(80,255,255)},
+		{Vector3.new(-37,18,120),  "🎬 えいがかん",           Color3.fromRGB(255,0,100)},
+		{Vector3.new(37,14,-180),  "🍦 アイスクリーム",       Color3.fromRGB(0,255,80)},
+		{Vector3.new(37,22,-125),  "🕹️ ゲームセンター",       Color3.fromRGB(180,0,255)},
+		{Vector3.new(37,14,-60),   "🧸 おもちゃやさん",       Color3.fromRGB(255,60,60)},
+		{Vector3.new(37,18,-5),    "🍣 おすしやさん",         Color3.fromRGB(255,180,0)},
+		{Vector3.new(37,14,55),    "🐾 ペットショップ",       Color3.fromRGB(255,80,200)},
+		{Vector3.new(37,20,125),   "🍩 ドーナツやさん",       Color3.fromRGB(0,180,255)},
 	}
 	for _, s in ipairs(signs) do neonSign(map, s[1], s[2], s[3]) end
 
@@ -532,8 +649,11 @@ function MapModule.buildMap(mapParent)
 		end
 	end
 	-- 入口ネオン
-	neon(policeFolder, Vector3.new(70,0.4,51), Vector3.new(0,0.5,-215), Color3.fromRGB(30,100,255), 0.2)
-	neonSign(policeFolder, Vector3.new(0,37,-215), "🚔 POLICE DEPARTMENT", Color3.fromRGB(60,140,255), Vector3.new(20,4,0.4))
+	-- 【実機検証で発見】70×51studの発光板を敷いていたため、
+	--   スポーン直後の視界がほぼ真っ白になっていた。
+	--   建物の輪郭をなぞる細い青ラインに置き換える。
+	neon(policeFolder, Vector3.new(70,0.4,1.2), Vector3.new(0,0.5,-190), Color3.fromRGB(30,100,255), 0.35)
+	neonSign(policeFolder, Vector3.new(0,37,-215), "🚓 けいさつ", Color3.fromRGB(60,140,255), Vector3.new(20,4,0.4))
 	-- 国旗
 	p(policeFolder, Vector3.new(0.4,18,0.4), Vector3.new(-28,9,-192), Color3.fromRGB(100,100,100), Enum.Material.Metal)
 	-- 駐車中のパトカー
@@ -555,7 +675,7 @@ function MapModule.buildMap(mapParent)
 		p(policeInt, Vector3.new(3,8,1.5), Vector3.new(i*4, INTERIOR_Y+4.5, -238), Color3.fromRGB(60,70,80))
 		neon(policeInt, Vector3.new(2.5,0.3,0.3), Vector3.new(i*4, INTERIOR_Y+8.5, -237.5), Color3.fromRGB(0,100,255), 0.1)
 	end
-	neonSign(policeInt, Vector3.new(0,INTERIOR_Y+12,-235), "🚔 POLICE HQ", Color3.fromRGB(60,140,255), Vector3.new(14,3,0.4))
+	neonSign(policeInt, Vector3.new(0,INTERIOR_Y+12,-235), "🚓 おまわりさんの へや", Color3.fromRGB(60,140,255), Vector3.new(14,3,0.4))
 	makeDoor(policeFolder, Vector3.new(0,2.5,-191), policeSpawn, Vector3.new(0,0,-191), policeInt, Color3.fromRGB(0,100,255))
 
 	-- ============================================
@@ -577,7 +697,7 @@ function MapModule.buildMap(mapParent)
 		neon(mafiaFolder, Vector3.new(5,0.1,0.1), Vector3.new(143+i*5.5+2.75,5.8,162), Color3.fromRGB(255,0,0), 0.1)
 	end
 	neon(mafiaFolder, Vector3.new(55,0.4,45.5), Vector3.new(170,0.5,163), Color3.fromRGB(180,0,0), 0.15)
-	neonSign(mafiaFolder, Vector3.new(170,32,185), "🔪 SYNDICATE HQ", Color3.fromRGB(255,20,20), Vector3.new(18,4,0.4))
+	neonSign(mafiaFolder, Vector3.new(170,32,185), "🧭 たんけん きち", Color3.fromRGB(255,150,40), Vector3.new(18,4,0.4))
 	-- 黒いSUV
 	car(mafiaFolder, Vector3.new(155,1,165), 90, Color3.fromRGB(15,15,15), Color3.fromRGB(10,10,10))
 	car(mafiaFolder, Vector3.new(185,1,165), 90, Color3.fromRGB(15,15,15), Color3.fromRGB(10,10,10))
@@ -589,13 +709,18 @@ function MapModule.buildMap(mapParent)
 	-- 金庫（大型）
 	p(mafiaInt, Vector3.new(8,10,2), Vector3.new(170,INTERIOR_Y+5.5,204), Color3.fromRGB(30,30,30))
 	neon(mafiaInt, Vector3.new(5,3,0.3), Vector3.new(170,INTERIOR_Y+6,203.1), Color3.fromRGB(200,0,0), 0.2)
-	-- 武器ラック
+	-- ============================================
+	-- 【この版での修正】アジト内部から以下を差し替えた：
+	--   ・武器ラック            → 荷物棚（暴力的な小道具を除去）
+	--   ・ルーレットテーブル    → 作戦テーブル（ギャンブル表現を除去）
+	-- ============================================
+	-- 荷物棚
 	for i = -2, 2 do
-		p(mafiaInt, Vector3.new(0.3,4,1), Vector3.new(145+i*4, INTERIOR_Y+3, 168), Color3.fromRGB(40,40,40), Enum.Material.Metal)
+		p(mafiaInt, Vector3.new(2.5,4,1), Vector3.new(145+i*4, INTERIOR_Y+3, 168), Color3.fromRGB(70,55,35), Enum.Material.WoodPlanks)
 	end
-	-- ルーレットテーブル（カジノ要素）
+	-- 作戦テーブル
 	neon(mafiaInt, Vector3.new(10,0.3,6), Vector3.new(185,INTERIOR_Y+1.6,185), Color3.fromRGB(0,120,30), 0.1)
-	neonSign(mafiaInt, Vector3.new(170,INTERIOR_Y+10,167), "🔪 SYNDICATE OFFICE", Color3.fromRGB(255,20,20), Vector3.new(16,3,0.4))
+	neonSign(mafiaInt, Vector3.new(170,INTERIOR_Y+10,167), "🗺️ たからの ちず ルーム", Color3.fromRGB(255,150,40), Vector3.new(16,3,0.4))
 	makeDoor(mafiaFolder, Vector3.new(170,2.5,163), mafiaSpawn, Vector3.new(170,0,163), mafiaInt, Color3.fromRGB(220,0,0))
 
 	-- ============================================
@@ -614,7 +739,7 @@ function MapModule.buildMap(mapParent)
 	p(clubFolder, Vector3.new(1,10,1),    Vector3.new(-176,5,-162.6),  Color3.fromRGB(30,20,40))
 	p(clubFolder, Vector3.new(1,10,1),    Vector3.new(-164,5,-162.6),  Color3.fromRGB(30,20,40))
 	-- 看板
-	neonSign(clubFolder, Vector3.new(-170,25,-185), "💃 NIGHTCLUB DISTRICT", Color3.fromRGB(255,0,200), Vector3.new(20,4,0.4))
+	neonSign(clubFolder, Vector3.new(-170,25,-185), "🎵 ダンスホール", Color3.fromRGB(255,0,200), Vector3.new(20,4,0.4))
 	-- クラブライト（外）
 	for i, c in ipairs(stripeCols) do
 		local a = math.rad((i-1)*90)
@@ -649,7 +774,7 @@ function MapModule.buildMap(mapParent)
 			Vector3.new(-170+math.cos(math.rad(i*90))*5, INTERIOR_Y+11, -185+math.sin(math.rad(i*90))*5), c, 0.2),
 			20, 6, c)
 	end
-	neonSign(clubInt, Vector3.new(-170,INTERIOR_Y+10,-163), "💃 DANCE FLOOR", Color3.fromRGB(255,0,200), Vector3.new(14,3,0.4))
+	neonSign(clubInt, Vector3.new(-170,INTERIOR_Y+10,-163), "🎵 おどろう！", Color3.fromRGB(255,0,200), Vector3.new(14,3,0.4))
 	makeDoor(clubFolder, Vector3.new(-170,2.5,-163), clubSpawn, Vector3.new(-170,0,-163), clubInt, Color3.fromRGB(255,0,200))
 
 	-- ============================================
@@ -664,6 +789,71 @@ function MapModule.buildMap(mapParent)
 	atmLbl.BackgroundTransparency = 1; atmLbl.Text = "🏧 ATM"
 	atmLbl.TextColor3 = Color3.fromRGB(0,255,100); atmLbl.TextScaled = true
 	atmLbl.Font = Enum.Font.GothamBold; atmLbl.Parent = atmBill
+
+	-- ============================================
+	-- 外周エリア（空き地解消 — 低層建物・倉庫・工場）
+	-- ============================================
+	local outerBldgs = {
+		-- 北エリア（Z < -150, 警察署エリア外）
+		{Vector3.new(50,18,35), Vector3.new(-120,9,-230), Color3.fromRGB(70,60,50)},
+		{Vector3.new(40,12,30), Vector3.new(120,6,-230),  Color3.fromRGB(60,55,50)},
+		{Vector3.new(60,22,40), Vector3.new(-180,11,-220), Color3.fromRGB(55,50,45)},
+		{Vector3.new(55,15,35), Vector3.new(200,7,-200),  Color3.fromRGB(65,55,45)},
+		-- 南エリア（Z > 150, マフィア・クラブ外）
+		{Vector3.new(45,14,30), Vector3.new(-120,7,220),  Color3.fromRGB(60,50,40)},
+		{Vector3.new(50,20,35), Vector3.new(120,10,230),  Color3.fromRGB(55,55,50)},
+		{Vector3.new(60,16,40), Vector3.new(-220,8,200),  Color3.fromRGB(50,45,40)},
+		{Vector3.new(55,24,38), Vector3.new(240,12,210),  Color3.fromRGB(65,60,55)},
+		-- 東エリア（X > 100）
+		{Vector3.new(40,18,50), Vector3.new(180,9,-80),   Color3.fromRGB(60,55,50)},
+		{Vector3.new(45,14,45), Vector3.new(200,7,20),    Color3.fromRGB(70,60,50)},
+		{Vector3.new(50,22,40), Vector3.new(220,11,-150), Color3.fromRGB(55,50,45)},
+		-- 西エリア（X < -100）
+		{Vector3.new(42,16,48), Vector3.new(-180,8,-80),  Color3.fromRGB(65,55,45)},
+		{Vector3.new(48,20,42), Vector3.new(-200,10,20),  Color3.fromRGB(55,50,45)},
+		{Vector3.new(52,12,44), Vector3.new(-220,6,130),  Color3.fromRGB(60,55,50)},
+		-- 四隅エリア（コーナー補填）
+		{Vector3.new(60,10,55), Vector3.new(-220,5,-220), Color3.fromRGB(50,45,40)},
+		{Vector3.new(60,10,55), Vector3.new(220,5,-220),  Color3.fromRGB(50,45,40)},
+		{Vector3.new(60,10,55), Vector3.new(-220,5,220),  Color3.fromRGB(50,45,40)},
+		{Vector3.new(60,10,55), Vector3.new(220,5,220),   Color3.fromRGB(50,45,40)},
+	}
+	for _, b in ipairs(outerBldgs) do
+		building(map, b[1], b[2], b[3])
+	end
+
+	-- 外周路地・工場ゾーン（ネオン・ドラム缶）
+	local outerNeons = {
+		{Vector3.new(-120,12,-230), "🏭 WAREHOUSE", Color3.fromRGB(200,120,0)},
+		{Vector3.new(120,10,-230),  "🚛 DEPOT",      Color3.fromRGB(150,150,0)},
+		{Vector3.new(-180,15,-220), "🔧 GARAGE",     Color3.fromRGB(0,180,100)},
+		{Vector3.new(200,12,-200),  "⛽ GAS STATION", Color3.fromRGB(255,100,0)},
+		{Vector3.new(-120,12,220),  "📦 STORAGE",    Color3.fromRGB(180,80,0)},
+		{Vector3.new(120,14,230),   "🏗️ FACTORY",    Color3.fromRGB(150,100,0)},
+	}
+	for _, s in ipairs(outerNeons) do neonSign(map, s[1], s[2], s[3]) end
+
+	-- 外周にも街灯
+	for _, pos in ipairs({
+		Vector3.new(-120,0,-215), Vector3.new(120,0,-215),
+		Vector3.new(-180,0,-205), Vector3.new(200,0,-205),
+		Vector3.new(-120,0,215),  Vector3.new(120,0,215),
+		Vector3.new(-200,0,0),    Vector3.new(200,0,0),
+		Vector3.new(-200,0,-100), Vector3.new(200,0,-100),
+		Vector3.new(-200,0,100),  Vector3.new(200,0,100),
+	}) do streetLight(map, pos) end
+
+	-- 外周フェンス（境界の代わりに低いフェンス）
+	for x = -280, 280, 30 do
+		p(map, Vector3.new(0.4,4,0.4), Vector3.new(x,2,295), Color3.fromRGB(60,60,60), Enum.Material.Metal)
+		p(map, Vector3.new(0.4,4,0.4), Vector3.new(x,2,-295), Color3.fromRGB(60,60,60), Enum.Material.Metal)
+		neon(map, Vector3.new(29,0.15,0.15), Vector3.new(x+15,3.5,295), Color3.fromRGB(80,80,80), 0.5)
+		neon(map, Vector3.new(29,0.15,0.15), Vector3.new(x+15,3.5,-295), Color3.fromRGB(80,80,80), 0.5)
+	end
+	for z = -280, 280, 30 do
+		p(map, Vector3.new(0.4,4,0.4), Vector3.new(295,2,z), Color3.fromRGB(60,60,60), Enum.Material.Metal)
+		p(map, Vector3.new(0.4,4,0.4), Vector3.new(-295,2,z), Color3.fromRGB(60,60,60), Enum.Material.Metal)
+	end
 
 	print("🗺️ GTAスタイル歌舞伎町マップ生成完了！")
 end

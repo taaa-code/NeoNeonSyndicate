@@ -5,24 +5,21 @@
 
 local EconomyModule  = {}
 local MarketplaceService = game:GetService("MarketplaceService")
-local Players        = game:GetService("Players")
-local GameData       = require(game:GetService("ReplicatedStorage").Shared.GameData)
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local GameData = require(ReplicatedStorage.Shared.GameData)
+local Utils    = require(ReplicatedStorage.Shared.Utils)
 
 -- ============================================
--- 金額フォーマット（例：1234567 → ¥1,234,567）
+-- 金額フォーマット
+-- 【修正】旧実装はここに独自実装を持っていたが、
+--   クライアント側は "¥" .. tostring() で桁区切り無しの別表示になっており
+--   サーバーとクライアントで金額の見た目が食い違っていた。
+--   Utils.formatMoney に一本化し、双方で同じ表示になるようにする。
+--   （既存の呼び出し元との互換のため関数自体は残す）
 -- ============================================
 function EconomyModule.format(amount)
-	local s = tostring(math.floor(amount))
-	local result = ""
-	local count  = 0
-	for i = #s, 1, -1 do
-		if count > 0 and count % 3 == 0 then
-			result = "," .. result
-		end
-		result = s:sub(i, i) .. result
-		count  = count + 1
-	end
-	return "¥" .. result
+	return Utils.formatMoney(amount)
 end
 
 -- ============================================

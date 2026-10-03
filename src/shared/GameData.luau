@@ -1,250 +1,293 @@
 -- ============================================
 -- GameData.luau
--- 役割：勢力・領地・ミッション・NPC・定数の定義
+-- 役割：なかま（勢力）・ミッション・ペット・スター・NPC の定義
+--
+-- 【対象年齢】小学校低学年（6〜9歳）
+--   ・表示文字はひらがな中心。漢字は最小限。
+--   ・通貨は「⭐スター」。大きな数字は使わない（1〜200程度）。
+--   ・失うものを作らない（死亡ペナルティ・指名手配は使わない）。
+--
+-- 【座標に関する重要な注意】
+--   座標を変えたら必ず tools/verify_coords.ps1 を実行すること。
+--   歩ける場所は以下に限られる：
+--     ・南北メインストリート        X = -18 〜 18（X=0 は中央分離帯の木）
+--     ・その両脇の歩道              X = ±18 〜 ±32（目標は X=±28 推奨）
+--     ・東西の路地                  X = ±90 〜 ±110
+--     ・各拠点の前庭
+--   建物は X = ±37 〜 ±83 の帯に並んでいる。
 -- ============================================
 
 local GameData = {}
 
 -- ============================================
--- 勢力定義
--- id: 1=警察 / 2=マフィア / 3=一般市民
+-- なかま（勢力）
+-- id は既存システムとの互換のため 1/2/3 のまま
 -- ============================================
 GameData.Factions = {
 	[1] = {
 		id           = 1,
-		name         = "警察",
+		name         = "おまわりさん",
 		nameEn       = "POLICE",
-		color        = Color3.fromRGB(30, 100, 220),
-		accentColor  = Color3.fromRGB(80, 160, 255),
-		emoji        = "🚔",
-		description  = "繁華街の治安を守る。犯罪者を逮捕して手当てを稼げ。",
-		spawnPos     = Vector3.new(0, 5, 0),        -- 警察本部前
-		basePos      = Vector3.new(0, 5, -100),     -- 警察本部
-		startMoney   = 20000,
-		salaryPerMin = 800,                          -- 毎分の給与
+		color        = Color3.fromRGB(40, 120, 240),
+		accentColor  = Color3.fromRGB(90, 170, 255),
+		emoji        = "🚓",
+		description  = "まちを パトロールして みんなを たすけよう！",
+		spawnPos     = Vector3.new(10, 5, -175),
+		basePos      = Vector3.new(0, 5, -200),
+		startMoney   = 0,
+		salaryPerMin = 0,
 	},
 	[2] = {
 		id           = 2,
-		name         = "マフィア",
-		nameEn       = "MAFIA",
-		color        = Color3.fromRGB(200, 20, 20),
-		accentColor  = Color3.fromRGB(255, 80, 80),
-		emoji        = "🔪",
-		description  = "裏社会で生きる。強盗・密輸で高額報酬を狙え。",
-		spawnPos     = Vector3.new(80, 5, 80),
-		basePos      = Vector3.new(90, 5, 90),      -- マフィアアジト
-		startMoney   = 10000,
-		salaryPerMin = 0,                            -- 仕事をしなければ収入なし
+		name         = "たんけんか",
+		nameEn       = "EXPLORER",
+		color        = Color3.fromRGB(255, 140, 40),
+		accentColor  = Color3.fromRGB(255, 190, 90),
+		emoji        = "🧭",
+		description  = "かくれた たからものを さがしに いこう！",
+		spawnPos     = Vector3.new(170, 5, 150),
+		basePos      = Vector3.new(170, 5, 185),
+		startMoney   = 0,
+		salaryPerMin = 0,
 	},
 	[3] = {
 		id           = 3,
-		name         = "一般市民",
-		nameEn       = "CITIZEN",
-		color        = Color3.fromRGB(160, 160, 160),
-		accentColor  = Color3.fromRGB(220, 220, 220),
-		emoji        = "🏙️",
-		description  = "夜の繁華街で働く市民。手堅く稼いで生活を守れ。",
-		spawnPos     = Vector3.new(-80, 5, -80),
-		basePos      = Vector3.new(-90, 5, -90),    -- ナイトクラブ街
-		startMoney   = 30000,
-		salaryPerMin = 200,
+		name         = "おみせやさん",
+		nameEn       = "SHOP",
+		color        = Color3.fromRGB(255, 110, 180),
+		accentColor  = Color3.fromRGB(255, 170, 210),
+		emoji        = "🍰",
+		description  = "おみせの おてつだいを して みんなを えがおに！",
+		spawnPos     = Vector3.new(-170, 5, -150),
+		basePos      = Vector3.new(-170, 5, -185),
+		startMoney   = 0,
+		salaryPerMin = 0,
 	},
 }
 
 -- ============================================
--- 領地定義（支配で収入UP）
--- controlledBy: 勢力ID（初期値）
+-- 領地（低学年向けでは使わない）
+-- ※ サーバーのループが ipairs で回すので空テーブルで無効化できる
 -- ============================================
-GameData.Territories = {
-	{
-		id            = 1,
-		name          = "歌舞伎町 東",
-		position      = Vector3.new(50, 0, 20),
-		radius        = 40,
-		controlledBy  = 1,   -- 初期は警察支配
-		incomeBonus   = 300, -- 支配中の収入ボーナス/分
-		color         = Color3.fromRGB(255, 220, 50),
-	},
-	{
-		id            = 2,
-		name          = "アメ横",
-		position      = Vector3.new(-50, 0, 20),
-		radius        = 40,
-		controlledBy  = 3,
-		incomeBonus   = 200,
-		color         = Color3.fromRGB(180, 255, 100),
-	},
-	{
-		id            = 3,
-		name          = "裏路地エリア",
-		position      = Vector3.new(60, 0, -60),
-		radius        = 35,
-		controlledBy  = 2,
-		incomeBonus   = 500,
-		color         = Color3.fromRGB(255, 100, 100),
-	},
-	{
-		id            = 4,
-		name          = "ネオン通り",
-		position      = Vector3.new(-60, 0, -60),
-		radius        = 35,
-		controlledBy  = 3,
-		incomeBonus   = 250,
-		color         = Color3.fromRGB(100, 200, 255),
-	},
-}
+GameData.Territories = {}
 
 -- ============================================
--- ミッション定義
--- faction: 対象勢力ID
--- type: "heist" | "smuggle" | "arrest" | "work"
+-- ミッション
+--
+-- reward は ⭐スター の数。
+-- timeLimit はたっぷり取る（低学年は寄り道するのが楽しい）。
+-- risk は難しさ：低=かんたん / 中=ふつう / 高=むずかしい
 -- ============================================
 GameData.Missions = {
-	-- マフィア向け
-	{
-		id           = "heist_atm",
-		name         = "ATM強盗",
-		faction      = 2,
-		type         = "heist",
-		description  = "繁華街のATMを襲撃して現金を奪え。警察に気をつけろ！",
-		reward       = 35000,
-		risk         = "高",
-		timeLimit    = 90,   -- 秒
-		location     = Vector3.new(40, 0, 0),
-	},
-	{
-		id           = "heist_shop",
-		name         = "質屋強盗",
-		faction      = 2,
-		type         = "heist",
-		description  = "裏路地の質屋を狙え。金庫の暗号を解読しろ。",
-		reward       = 50000,
-		risk         = "高",
-		timeLimit    = 120,
-		location     = Vector3.new(70, 0, -40),
-	},
-	{
-		id           = "smuggle_route1",
-		name         = "密輸ルートA",
-		faction      = 2,
-		type         = "smuggle",
-		description  = "禁止品をアジトから指定地点まで警察の目を盗んで運べ。",
-		reward       = 25000,
-		risk         = "中",
-		timeLimit    = 150,
-		startPos     = Vector3.new(90, 0, 90),
-		endPos       = Vector3.new(-70, 0, 50),
-	},
 
-	-- 警察向け
+	-- 🚓 おまわりさん
 	{
-		id           = "arrest_wanted",
-		name         = "指名手配犯逮捕",
-		faction      = 1,
-		type         = "arrest",
-		description  = "繁華街に潜む指名手配犯を見つけて逮捕せよ。",
-		reward       = 20000,
-		risk         = "中",
-		timeLimit    = 180,
-		location     = Vector3.new(0, 0, 0),
+		id = "patrol_rookie", name = "はじめての パトロール",
+		faction = 1, type = "reach", tier = 1,
+		description = "ちかくの みちまで あるいてみよう！",
+		reward = 5, risk = "低", timeLimit = 300,
+		location = Vector3.new(28, 0, -140),
 	},
 	{
-		id           = "patrol_district",
-		name         = "エリア巡回",
-		faction      = 1,
-		type         = "patrol",
-		description  = "担当エリアを巡回してポイントを集めろ。",
-		reward       = 8000,
-		risk         = "低",
-		timeLimit    = 120,
-		checkpoints  = {
-			Vector3.new(50, 0, 50),
-			Vector3.new(-50, 0, 50),
-			Vector3.new(-50, 0, -50),
-			Vector3.new(50, 0, -50),
+		id = "find_lost", name = "おとしものを とどけよう",
+		faction = 1, type = "reach", tier = 1,
+		description = "おとしものが あったよ。🎯まで とどけてね。",
+		reward = 10, risk = "低", timeLimit = 300,
+		location = Vector3.new(-28, 0, 110),
+	},
+	{
+		id = "patrol_district", name = "まちを ぐるっと パトロール",
+		faction = 1, type = "patrol", tier = 2,
+		description = "4つの 🎯を じゅんばんに まわろう！",
+		reward = 20, risk = "中", timeLimit = 360,
+		checkpoints = {
+			Vector3.new(28, 0, -120),
+			Vector3.new(28, 0, 0),
+			Vector3.new(-28, 0, 0),
+			Vector3.new(-28, 0, -120),
 		},
 	},
 
-	-- 市民向け
+	-- 🧭 たんけんか
 	{
-		id           = "work_bar",
-		name         = "バーテンダー勤務",
-		faction      = 3,
-		type         = "work",
-		description  = "タイミングよくカクテルを作って売上を上げろ。",
-		reward       = 12000,
-		risk         = "低",
-		timeLimit    = 60,
-		location     = Vector3.new(-80, 0, -30),
+		id = "atm_check", name = "ひかる はこを しらべよう",
+		faction = 2, type = "heist", tier = 1,
+		description = "まちかどの ふしぎな はこ。🎯の そばで まってみよう。",
+		reward = 8, risk = "低", timeLimit = 300,
+		location = Vector3.new(40, 0, 20),
 	},
 	{
-		id           = "work_club",
-		name         = "クラブスタッフ",
-		faction      = 3,
-		type         = "work",
-		description  = "VIPフロアで接客して高チップをもらえ。",
-		reward       = 18000,
-		risk         = "低",
-		timeLimit    = 90,
-		location     = Vector3.new(-100, 0, -80),
+		id = "treasure_hunt", name = "たからものを さがそう",
+		faction = 2, type = "heist", tier = 2,
+		description = "ろじうらに たからものが かくれているよ！",
+		reward = 15, risk = "中", timeLimit = 300,
+		location = Vector3.new(100, 0, -60),
+	},
+	{
+		id = "secret_delivery", name = "たからの ちずを とどけよう",
+		faction = 2, type = "smuggle", tier = 3,
+		description = "きちで ちずを もらって、ろじうらへ とどけよう！",
+		reward = 25, risk = "高", timeLimit = 360,
+		startPos = Vector3.new(170, 0, 150),
+		endPos   = Vector3.new(100, 0, 60),
+	},
+
+	-- 🍰 おみせやさん
+	{
+		id = "work_shop", name = "おみせの おてつだい",
+		faction = 3, type = "work", tier = 1,
+		description = "おみせの まえで すこし おてつだいしよう。",
+		reward = 8, risk = "低", timeLimit = 300,
+		location = Vector3.new(-28, 0, -60),
+	},
+	{
+		id = "work_bar", name = "ジュースを はこぼう",
+		faction = 3, type = "work", tier = 2,
+		description = "ダンスホールの まえで ジュースを くばろう！",
+		reward = 15, risk = "中", timeLimit = 300,
+		location = Vector3.new(-170, 0, -150),
+	},
+	{
+		id = "explore_town", name = "まちを たんけん",
+		faction = 3, type = "patrol", tier = 2,
+		description = "まちの あちこちを みて まわろう！",
+		reward = 20, risk = "中", timeLimit = 360,
+		checkpoints = {
+			Vector3.new(28, 0, 120),
+			Vector3.new(-28, 0, 120),
+			Vector3.new(-28, 0, -60),
+			Vector3.new(28, 0, -60),
+		},
 	},
 }
 
 -- ============================================
--- NPC定義
+-- ペット
+-- ⭐で かうと うしろを ついてくる。
+-- 最初の1匹は 5分くらい遊べば手が届く値段にしてある（いちばんのごほうび）。
+-- 見た目は PetModule が style に応じて組み立てる。
+--
+-- magnet：連れていると、この半径（stud）の⭐を自動で拾ってくれる。
+--   高いペットほど範囲が広い → 「つぎのペットがほしい」という目標になる。
+-- ============================================
+GameData.Pets = {
+	{ id = "dog",    name = "わんこ",   emoji = "🐶", price = 20,  magnet = 10, color = Color3.fromRGB(200, 145, 95)  },
+	{ id = "cat",    name = "にゃんこ", emoji = "🐱", price = 20,  magnet = 10, color = Color3.fromRGB(255, 170, 75)  },
+	{ id = "bunny",  name = "うさぎ",   emoji = "🐰", price = 50,  magnet = 16, color = Color3.fromRGB(245, 245, 252) },
+	{ id = "dragon", name = "ドラゴン", emoji = "🐲", price = 150, magnet = 24, color = Color3.fromRGB(80, 215, 125)  },
+}
+
+-- id から引けるように索引を作っておく
+GameData.PetById = {}
+for _, pet in ipairs(GameData.Pets) do
+	GameData.PetById[pet.id] = pet
+end
+
+-- ============================================
+-- ⭐スターの置き場所
+-- 街を歩くだけで拾える。拾ってもしばらくすると また出てくる。
+-- すべて tools/verify_coords.ps1 で建物に埋まっていないことを確認済み。
+-- ============================================
+GameData.StarSpots = {
+	-- 東の歩道
+	Vector3.new(28, 3, -150), Vector3.new(28, 3, -110), Vector3.new(28, 3, -70),
+	Vector3.new(28, 3, -30),  Vector3.new(28, 3, 10),   Vector3.new(28, 3, 50),
+	Vector3.new(28, 3, 90),   Vector3.new(28, 3, 130),  Vector3.new(28, 3, 170),
+	-- 西の歩道
+	Vector3.new(-28, 3, -150), Vector3.new(-28, 3, -110), Vector3.new(-28, 3, -70),
+	Vector3.new(-28, 3, -30),  Vector3.new(-28, 3, 10),   Vector3.new(-28, 3, 50),
+	Vector3.new(-28, 3, 90),   Vector3.new(-28, 3, 130),  Vector3.new(-28, 3, 170),
+	-- 大通りの車線
+	Vector3.new(9, 3, -90),  Vector3.new(-9, 3, 30),  Vector3.new(9, 3, 150),
+	Vector3.new(-9, 3, -60), Vector3.new(9, 3, 70),   Vector3.new(-9, 3, 110),
+	-- 東の路地
+	Vector3.new(100, 3, -140), Vector3.new(100, 3, -20),
+	Vector3.new(100, 3, 20),   Vector3.new(100, 3, 100),
+	-- 西の路地
+	Vector3.new(-100, 3, -140), Vector3.new(-100, 3, -60),
+	Vector3.new(-100, 3, 20),   Vector3.new(-100, 3, 100),
+	-- 各きちの前
+	Vector3.new(-15, 3, -168),  -- けいさつの まえ
+	Vector3.new(160, 3, 145), Vector3.new(180, 3, 145),  -- たんけん きちの まえ
+	Vector3.new(-160, 3, -145), Vector3.new(-180, 3, -145), -- ダンスホールの まえ
+}
+
+-- ============================================
+-- NPC
 -- ============================================
 GameData.NPCs = {
-	-- 警察NPC
+	-- おまわりさん
 	{
-		id          = 1,
-		name        = "警察官A",
-		faction     = 1,
-		color       = Color3.fromRGB(30, 80, 180),
-		task        = "patrol",
-		speed       = 12,
-		detectionR  = 30, -- 犯罪検知半径
-		patrolPath  = {
-			Vector3.new(20, 0, 20),
-			Vector3.new(-20, 0, 20),
-			Vector3.new(-20, 0, -20),
-			Vector3.new(20, 0, -20),
+		id = 1, name = "おまわりさん", faction = 1,
+		task = "patrol", speed = 12, detectionR = 0,
+		patrolPath = {
+			Vector3.new(10, 0, -50), Vector3.new(10, 0, 50),
+			Vector3.new(-10, 0, 50), Vector3.new(-10, 0, -50),
 		},
 	},
 	{
-		id          = 2,
-		name        = "警察官B",
-		faction     = 1,
-		color       = Color3.fromRGB(30, 80, 180),
-		task        = "patrol",
-		speed       = 12,
-		detectionR  = 30,
-		patrolPath  = {
-			Vector3.new(60, 0, 0),
-			Vector3.new(60, 0, 60),
-			Vector3.new(0, 0, 60),
+		id = 2, name = "おまわりさん", faction = 1,
+		task = "patrol", speed = 10, detectionR = 0,
+		patrolPath = {
+			Vector3.new(10, 0, -120), Vector3.new(10, 0, -175),
+			Vector3.new(-10, 0, -175), Vector3.new(-10, 0, -120),
 		},
 	},
-	-- マフィアNPC（見張り）
 	{
-		id          = 3,
-		name        = "舎弟A",
-		faction     = 2,
-		color       = Color3.fromRGB(160, 20, 20),
-		task        = "guard",
-		speed       = 10,
-		detectionR  = 25,
-		guardPos    = Vector3.new(90, 0, 85),
+		id = 3, name = "おまわりさん", faction = 1,
+		task = "guard", speed = 8, detectionR = 0,
+		guardPos = Vector3.new(20, 0, -178),
 	},
-	-- 市民NPC（通行人）
 	{
-		id          = 4,
-		name        = "通行人A",
-		faction     = 3,
-		color       = Color3.fromRGB(140, 140, 140),
-		task        = "wander",
-		speed       = 8,
-		detectionR  = 0,
-		wanderArea  = { center = Vector3.new(-60, 0, -60), radius = 40 },
+		id = 4, name = "おまわりさん", faction = 1,
+		task = "guard", speed = 8, detectionR = 0,
+		guardPos = Vector3.new(-20, 0, -178),
+	},
+
+	-- たんけんか
+	{
+		id = 5, name = "たんけんか", faction = 2,
+		task = "patrol", speed = 10, detectionR = 0,
+		patrolPath = {
+			Vector3.new(155, 0, 150), Vector3.new(185, 0, 150),
+			Vector3.new(185, 0, 158), Vector3.new(155, 0, 158),
+		},
+	},
+	{
+		id = 6, name = "たんけんか", faction = 2,
+		task = "guard", speed = 10, detectionR = 0,
+		guardPos = Vector3.new(170, 0, 155),
+	},
+
+	-- まちの ひと
+	{
+		id = 7, name = "まちの ひと", faction = 3,
+		task = "patrol", speed = 7, detectionR = 0,
+		patrolPath = {
+			Vector3.new(-28, 0, -60), Vector3.new(-28, 0, 60),
+			Vector3.new(-30, 0, 60),  Vector3.new(-30, 0, -60),
+		},
+	},
+	{
+		id = 8, name = "まちの ひと", faction = 3,
+		task = "patrol", speed = 6, detectionR = 0,
+		patrolPath = {
+			Vector3.new(28, 0, 30), Vector3.new(28, 0, -80),
+			Vector3.new(30, 0, -80), Vector3.new(30, 0, 30),
+		},
+	},
+	{
+		id = 9, name = "まちの ひと", faction = 3,
+		task = "patrol", speed = 8, detectionR = 0,
+		patrolPath = {
+			Vector3.new(-28, 0, 80), Vector3.new(-28, 0, 130),
+			Vector3.new(-30, 0, 130), Vector3.new(-30, 0, 80),
+		},
+	},
+	{
+		id = 10, name = "おみせの ひと", faction = 3,
+		task = "guard", speed = 5, detectionR = 0,
+		guardPos = Vector3.new(-28, 0, -30),
 	},
 }
 
@@ -253,12 +296,11 @@ GameData.NPCs = {
 -- ============================================
 GameData.MAX_PLAYERS   = 8
 GameData.PLAYER_MAX_HP = 100
-GameData.ARREST_TIME   = 180   -- 逮捕後の待機秒数
-GameData.WANTED_DECAY  = 30    -- 指名手配レベル低下秒数
+GameData.ARREST_TIME   = 180
+GameData.WANTED_DECAY  = 30
 
--- ゲームパス（収益化）
 GameData.GamePasses = {
-	VIP_CAR     = 0,   -- 未設定（公開後にIDを入力）
+	VIP_CAR     = 0,
 	VIP_SUITE   = 0,
 	PREMIUM_FIT = 0,
 }

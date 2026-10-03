@@ -4,8 +4,11 @@
 
 local NPCModule  = {}
 local Players    = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local GameData   = require(game:GetService("ReplicatedStorage").Shared.GameData)
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local GameData  = require(ReplicatedStorage.Shared.GameData)
+local Constants = require(ReplicatedStorage.Shared.Constants)
+local Utils     = require(ReplicatedStorage.Shared.Utils)
 
 local npcFolder = nil
 local aiConns   = {}
@@ -51,11 +54,11 @@ local function makeNPCModel(data, parent)
 		shirtCol = Color3.fromRGB(34, 71, 163)
 		pantsCol = Color3.fromRGB(20, 42, 100)
 		shoeCol  = Color3.fromRGB(30, 30, 30)
-	elseif data.faction == 2 then    -- マフィア（ブラックスーツ）
-		headSkin = Color3.fromRGB(200, 160, 120)
-		shirtCol = Color3.fromRGB(22, 22, 22)
-		pantsCol = Color3.fromRGB(10, 10, 10)
-		shoeCol  = Color3.fromRGB(20, 10, 5)
+	elseif data.faction == 2 then    -- たんけんか（カーキのサファリ服）
+		headSkin = Color3.fromRGB(235, 195, 150)
+		shirtCol = Color3.fromRGB(196, 170, 110)
+		pantsCol = Color3.fromRGB(110, 85, 55)
+		shoeCol  = Color3.fromRGB(70, 45, 25)
 	else                             -- 市民（カジュアル）
 		headSkin = Color3.fromRGB(240, 200, 160)
 		shirtCol = Color3.fromRGB(180, 100, 60)
@@ -70,7 +73,7 @@ local function makeNPCModel(data, parent)
 	-- Arm  4x12x4px → 1x3x1 studs
 	-- Leg  4x12x4px → 1x3x1 studs
 	-- ============================================
-	local S = 1.5  -- スケール係数
+	local S = Constants.NPC.SCALE  -- スケール係数（Constants で一元管理）
 
 	local bodyH  = 3 * S
 	local headS  = 2 * S
@@ -121,23 +124,11 @@ local function makeNPCModel(data, parent)
 	mouth.BorderSizePixel      = 0
 	mouth.Parent               = faceGui
 
-	-- 警察 → サングラス
-	if data.faction == 1 then
-		eyeL.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-		eyeR.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-		local bridge = Instance.new("Frame")
-		bridge.Position           = UDim2.new(0, 24, 0, 24)
-		bridge.Size               = UDim2.new(0, 16, 0, 4)
-		bridge.BackgroundColor3   = Color3.fromRGB(0, 0, 0)
-		bridge.BorderSizePixel    = 0
-		bridge.Parent             = faceGui
-	end
-
-	-- マフィア → サングラス（暗め）
-	if data.faction == 2 then
-		eyeL.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
-		eyeR.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
-	end
+	-- 低学年向け：サングラスは怖く見えるので使わない。
+	-- 全員にこにこ顔（目は黒、口は笑顔の色）にする
+	eyeL.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+	eyeR.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+	mouth.BackgroundColor3 = Color3.fromRGB(200, 80, 90)
 
 	-- 帽子（警察キャップ / マフィアフェドーラ）
 	if data.faction == 1 then
@@ -161,24 +152,29 @@ local function makeNPCModel(data, parent)
 		badge.Material = Enum.Material.Neon
 		weld(torso, badge)
 	elseif data.faction == 2 then
-		-- フェドーラブリム
-		local brim = block(model, "FedoraBrim",
-			Vector3.new(headS + 1.2*S, 0.3*S, headS + 1.0*S),
-			Color3.fromRGB(15, 15, 15),
-			headCF * CFrame.new(0, headS/2 - 0.15*S, 0))
+		-- たんけん帽（サファリハット）
+		local brim = block(model, "HatBrim",
+			Vector3.new(headS + 1.0*S, 0.25*S, headS + 1.0*S),
+			Color3.fromRGB(220, 195, 135),
+			headCF * CFrame.new(0, headS/2 - 0.1*S, 0))
 		weld(torso, brim)
-		-- フェドーラトップ
-		local fedTop = block(model, "FedoraTop",
-			Vector3.new(headS - 0.2*S, 1.2*S, headS - 0.2*S),
-			Color3.fromRGB(20, 20, 20),
-			headCF * CFrame.new(0, headS/2 + 0.6*S, 0))
-		weld(torso, fedTop)
-		-- ネクタイ
-		local tie = block(model, "Tie",
-			Vector3.new(0.3*S, bodyH * 0.6, 0.1),
-			Color3.fromRGB(180, 0, 0),
-			torso.CFrame * CFrame.new(0, 0, -(bodyD/2 + 0.05)))
-		weld(torso, tie)
+		local hatTop = block(model, "HatTop",
+			Vector3.new(headS - 0.1*S, 0.8*S, headS - 0.1*S),
+			Color3.fromRGB(210, 185, 125),
+			headCF * CFrame.new(0, headS/2 + 0.4*S, 0))
+		weld(torso, hatTop)
+		-- みどりのスカーフ
+		local scarf = block(model, "Scarf",
+			Vector3.new(bodyW + 0.1, 0.4*S, bodyD + 0.1),
+			Color3.fromRGB(60, 170, 90),
+			torso.CFrame * CFrame.new(0, bodyH/2 - 0.2*S, 0))
+		weld(torso, scarf)
+		-- リュック
+		local pack = block(model, "Backpack",
+			Vector3.new(bodyW * 0.8, bodyH * 0.6, 0.6*S),
+			Color3.fromRGB(230, 120, 40),
+			torso.CFrame * CFrame.new(0, 0.1*S, bodyD/2 + 0.3*S))
+		weld(torso, pack)
 	end
 
 	-- 左腕
@@ -210,11 +206,28 @@ local function makeNPCModel(data, parent)
 		rLegCF * CFrame.new(0, -(legH/2 + 0.25*S), 0.2*S))
 	weld(torso, rShoe)
 
+	-- ============================================
+	-- パーツ最適化
+	-- 装飾パーツは当たり判定も影も不要。
+	-- NPC 1体あたり12パーツ × 10体 = 120パーツの物理・影計算を削減する
+	-- ============================================
+	for _, part in ipairs(model:GetChildren()) do
+		if part:IsA("BasePart") then
+			part.CastShadow = false
+			if part.Name ~= "HumanoidRootPart" then
+				part.CanCollide = false
+				part.CanQuery   = false   -- Raycast の対象から外す
+				part.CanTouch   = false   -- Touched イベントを発火させない
+				part.Massless   = true    -- 移動時の物理負荷を下げる
+			end
+		end
+	end
+
 	-- Humanoid
 	local hum = Instance.new("Humanoid")
 	hum.MaxHealth = 100; hum.Health = 100
 	hum.WalkSpeed = data.speed or 10
-	hum.HipHeight = (legH + bodyH/2)
+	hum.HipHeight = legH + bodyH/2  -- 地面→足底→胴体中心までの正確な距離
 	hum.Parent    = model
 
 	-- 名前タグ（BillboardGui）
@@ -240,39 +253,85 @@ end
 
 -- ============================================
 -- 巡回 AI
+--
+-- 【修正】旧実装は RunService.Heartbeat（毎フレーム60fps）で
+--   ・humanoid:MoveTo() を毎フレーム呼んでいた
+--     → MoveTo は呼ぶたびに経路を再計算するため、毎フレーム呼ぶと
+--       NPCが実質その場で足踏みし、CPUだけ食う状態だった（10体で600回/秒）
+--   ・全NPC × 全プレイヤーの距離計算も毎フレーム行っていた
+--
+--   → 0.4秒間隔のループに変更し、MoveTo は「目標が変わった時だけ」呼ぶ。
+--     さらに遠くのNPCはAIを休止させる（距離カリング）。
 -- ============================================
 local function setupPatrolAI(model, npcData)
 	local path = npcData.patrolPath
 	if not path or #path == 0 then return end
+
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	local root     = model.PrimaryPart
 	if not humanoid or not root then return end
 
-	local idx  = 1
-	local conn
-	conn = RunService.Heartbeat:Connect(function()
-		if not model or not model.Parent then conn:Disconnect(); return end
-		local target = path[idx]
-		local dist   = (root.Position - Vector3.new(target.X, root.Position.Y, target.Z)).Magnitude
-		if dist < 3 then
-			idx = (idx % #path) + 1
-		else
-			humanoid:MoveTo(target)
-		end
+	local idx     = 1
+	local running = true
 
-		if npcData.faction == 1 and npcData.detectionR > 0 then
+	-- モデルが消えたらループを止める（接続の取りこぼしを防ぐ）
+	local destroyConn = model.AncestryChanged:Connect(function(_, parent)
+		if not parent then running = false end
+	end)
+	table.insert(aiConns, destroyConn)
+
+	task.spawn(function()
+		-- NPCごとに開始位相をずらし、全個体が同じフレームで
+		-- 一斉に計算するのを防ぐ（フレームスパイク対策）
+		task.wait(math.random() * Constants.NPC.AI_INTERVAL)
+
+		local lastTarget = nil
+
+		while running do
+			task.wait(Constants.NPC.AI_INTERVAL)
+			if not model.Parent then break end
+
+			local myPos = root.Position
+
+			-- 距離カリング：近くに誰もいなければ動かさない
+			local nearestDist = math.huge
+			local nearestPlayer = nil
 			for _, player in ipairs(Players:GetPlayers()) do
-				local char = player.Character
-				if char then
-					local pr = char:FindFirstChild("HumanoidRootPart")
-					if pr and (root.Position - pr.Position).Magnitude < npcData.detectionR then
-						model:SetAttribute("DetectedPlayer", player.Name)
+				local pr = Utils.getRoot(player)
+				if pr then
+					local d = Utils.distanceXZ(myPos, pr.Position)
+					if d < nearestDist then
+						nearestDist   = d
+						nearestPlayer = player
 					end
 				end
 			end
+			if nearestDist > Constants.NPC.MAX_RENDER_DIST then
+				continue
+			end
+
+			-- 巡回：到達したら次のポイントへ
+			local target = path[idx]
+			if Utils.distanceXZ(myPos, target) < Constants.NPC.ARRIVE_DIST then
+				idx = (idx % #path) + 1
+				target = path[idx]
+			end
+
+			-- MoveTo は目標が変わった時だけ呼ぶ
+			if target ~= lastTarget then
+				humanoid:MoveTo(target)
+				lastTarget = target
+			end
+
+			-- 警察NPCのプレイヤー検知
+			if npcData.faction == 1 and (npcData.detectionR or 0) > 0
+				and nearestPlayer and nearestDist < npcData.detectionR then
+				model:SetAttribute("DetectedPlayer", nearestPlayer.Name)
+			else
+				model:SetAttribute("DetectedPlayer", nil)
+			end
 		end
 	end)
-	table.insert(aiConns, conn)
 end
 
 -- ============================================
@@ -293,9 +352,12 @@ function NPCModule.spawnAll(parent)
 end
 
 function NPCModule.clearAll()
-	for _, conn in ipairs(aiConns) do conn:Disconnect() end
+	-- モデルを先に消すことで AI ループの running フラグが折れる
+	if npcFolder then npcFolder:Destroy(); npcFolder = nil end
+	for _, conn in ipairs(aiConns) do
+		if conn.Connected then conn:Disconnect() end
+	end
 	aiConns = {}
-	if npcFolder then npcFolder:Destroy() end
 end
 
 return NPCModule
