@@ -231,7 +231,10 @@ end
 -- 演出：ポップイン
 -- ============================================
 function UIModule.popIn(inst, targetSize)
-	targetSize = targetSize or inst.Size
+	-- 弾んでいる途中でもう一度呼ばれると、縮んだ大きさを「元の大きさ」と思いこんで
+	-- 連打するたびに小さくなっていた。最初の大きさを覚えておく
+	targetSize = inst:GetAttribute("PopSize") or targetSize or inst.Size
+	inst:SetAttribute("PopSize", targetSize)
 	inst.Size = UDim2.new(
 		targetSize.X.Scale * 0.85, targetSize.X.Offset,
 		targetSize.Y.Scale * 0.85, targetSize.Y.Offset)

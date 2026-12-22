@@ -5,6 +5,9 @@
 local MapModule = {}
 local Lighting  = game:GetService("Lighting")
 local Players   = game:GetService("Players")
+local CollectionService = game:GetService("CollectionService")
+local Constants = require(game:GetService("ReplicatedStorage").Shared.Constants)
+local GameData  = require(game:GetService("ReplicatedStorage").Shared.GameData)
 
 -- ============================================
 -- 生成スロットリング
@@ -63,14 +66,28 @@ local function light(part, range, brightness, col)
 	pl.Parent = part
 end
 
-local function neonSign(parent, pos, text, col, sz)
-	local board = neon(parent, sz or Vector3.new(16,4,0.4), pos, col, 0.1)
+-- 【実機検証で発見】文字の大きさをピクセルで固定していたため、遠くの店の名前も
+--   近くと同じ大きさで重なり、画面がうるさかった。
+--   → 大きさを stud 単位（Scale）にして遠いほど小さくし、maxDist より遠ければ消す。
+-- textOffset を渡すと、文字を板の前ではなく、そのぶんずらした場所に出す（壁に埋もれるのを防ぐ）
+local function neonSign(parent, pos, text, col, sz, maxDist, textOffset)
+	sz = sz or Vector3.new(16,4,0.4)
+	local board = neon(parent, sz, pos, col, 0.1)
 	local bill = Instance.new("BillboardGui")
-	bill.Size = UDim2.new(0,320,0,80); bill.StudsOffset = Vector3.new(0,0,0.3)
+	bill.Size = UDim2.new(sz.X,0,sz.Y,0)
+	if textOffset then
+		bill.StudsOffsetWorldSpace = textOffset
+	else
+		bill.StudsOffset = Vector3.new(0,0,0.3)
+	end
+	bill.MaxDistance = maxDist or Constants.Label.SHOP_DIST
 	bill.Parent = board
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.new(1,0,1,0); label.BackgroundTransparency = 1
-	label.Text = text; label.TextColor3 = col
+	label.Text = text
+	-- 板と同じ色だと重なったときに読めないので、白い文字に暗いふちを付ける
+	label.TextColor3 = Color3.new(1,1,1)
+	label.TextStrokeColor3 = Color3.fromRGB(15,10,30); label.TextStrokeTransparency = 0.2
 	label.TextScaled = true; label.Font = Enum.Font.GothamBold
 	label.Parent = bill
 	light(board, 22, 3, col)
@@ -186,7 +203,8 @@ local function makeInterior(parent, name, cx, cz, w, d, h, wallC, floorC)
 		Color3.fromRGB(255,240,200), 0.1)
 	light(lamp, w+d, 2, Color3.fromRGB(255,220,150))
 
-	return folder, Vector3.new(cx, INTERIOR_Y+2, cz)
+	-- 部屋のまんなかには机やカウンターがあるので、少し手前・少し上に出す
+	return folder, Vector3.new(cx, INTERIOR_Y+4, cz+6)
 end
 
 -- テレポートドア
@@ -205,23 +223,25 @@ local function makeDoor(parent, groundPos, interiorSpawn, exitGroundPos, interio
 	p(parent, Vector3.new(0.4,5,1.2),   groundPos+Vector3.new(2.2,0,0),  Color3.fromRGB(40,40,40), Enum.Material.Metal)
 
 	local bill = Instance.new("BillboardGui")
-	bill.Size = UDim2.new(0,120,0,28); bill.StudsOffset = Vector3.new(0,3.5,0); bill.Parent = trigger
+	bill.Size = UDim2.new(0,120,0,28); bill.StudsOffset = Vector3.new(0,3.5,0)
+	bill.MaxDistance = Constants.Label.DOOR_DIST; bill.Parent = trigger
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.new(1,0,1,0); lbl.BackgroundTransparency = 1
-	lbl.Text = "🚪 入る [E]"; lbl.TextColor3 = Color3.fromRGB(0,255,200)
+	lbl.Text = "🚪 はいる"; lbl.TextColor3 = Color3.fromRGB(0,255,200)
 	lbl.TextScaled = true; lbl.Font = Enum.Font.GothamBold; lbl.Parent = bill
 
 	-- 室内出口トリガー
 	local exitT = Instance.new("Part")
-	exitT.Size = Vector3.new(4,5,1); exitT.CFrame = CFrame.new(interiorSpawn + Vector3.new(0,0,-4))
+	exitT.Size = Vector3.new(4,5,1); exitT.CFrame = CFrame.new(interiorSpawn + Vector3.new(0,0,-16))
 	exitT.Anchored = true; exitT.CanCollide = false
 	exitT.Color = Color3.fromRGB(255,120,0); exitT.Material = Enum.Material.Neon
 	exitT.Transparency = 0.7; exitT.Parent = interiorFolder
 	local eBill = Instance.new("BillboardGui")
-	eBill.Size = UDim2.new(0,120,0,28); eBill.StudsOffset = Vector3.new(0,3.5,0); eBill.Parent = exitT
+	eBill.Size = UDim2.new(0,120,0,28); eBill.StudsOffset = Vector3.new(0,3.5,0)
+	eBill.MaxDistance = Constants.Label.EXIT_DIST; eBill.Parent = exitT
 	local eLbl = Instance.new("TextLabel")
 	eLbl.Size = UDim2.new(1,0,1,0); eLbl.BackgroundTransparency = 1
-	eLbl.Text = "🚪 出る"; eLbl.TextColor3 = Color3.fromRGB(255,150,0)
+	eLbl.Text = "🚪 でる"; eLbl.TextColor3 = Color3.fromRGB(255,150,0)
 	eLbl.TextScaled = true; eLbl.Font = Enum.Font.GothamBold; eLbl.Parent = eBill
 
 	-- ============================================
@@ -272,7 +292,7 @@ local function makeDoor(parent, groundPos, interiorSpawn, exitGroundPos, interio
 		teleport(hit, interiorSpawn)
 	end)
 	exitT.Touched:Connect(function(hit)
-		teleport(hit, exitGroundPos + Vector3.new(0, 3, 8))
+		teleport(hit, exitGroundPos + Vector3.new(0, 3, 0))
 	end)
 end
 
@@ -291,28 +311,29 @@ local function car(parent, pos, rot, bodyCol, roofCol)
 	roof.Size = Vector3.new(5,1.5,3.5); roof.CFrame = cf * CFrame.new(0,1.75,0)
 	roof.Anchored = true; roof.Color = roofCol or bodyCol
 	roof.Material = Enum.Material.SmoothPlastic; roof.Parent = parent
+	-- 車の前は +X がわ（長いほうの向き）
 	-- フロントガラス（暗い）
 	local wind = Instance.new("Part")
-	wind.Size = Vector3.new(4.8,1.4,0.1); wind.CFrame = cf * CFrame.new(0,1.2,-1.65)
+	wind.Size = Vector3.new(0.1,1.2,3.2); wind.CFrame = cf * CFrame.new(2.55,1.75,0)
 	wind.Anchored = true; wind.Color = Color3.fromRGB(30,50,80)
 	wind.Material = Enum.Material.SmoothPlastic; wind.Transparency = 0.3; wind.Parent = parent
 	-- ヘッドライト
-	neon(parent, Vector3.new(1.2,0.6,0.2), (cf*CFrame.new(-2.5,0,-2.1)).Position,
-		Color3.fromRGB(255,250,200))
-	neon(parent, Vector3.new(1.2,0.6,0.2), (cf*CFrame.new(2.5,0,-2.1)).Position,
-		Color3.fromRGB(255,250,200))
+	for _, z in ipairs({-1.3, 1.3}) do
+		local at = cf * CFrame.new(4.05, 0.2, z)
+		neon(parent, Vector3.new(0.2,0.6,0.9), at.Position, Color3.fromRGB(255,250,200)).CFrame = at
+	end
 	-- テールライト
-	neon(parent, Vector3.new(1.0,0.5,0.2), (cf*CFrame.new(-2.5,0,2.1)).Position,
-		Color3.fromRGB(255,20,20))
-	neon(parent, Vector3.new(1.0,0.5,0.2), (cf*CFrame.new(2.5,0,2.1)).Position,
-		Color3.fromRGB(255,20,20))
+	for _, z in ipairs({-1.3, 1.3}) do
+		local at = cf * CFrame.new(-4.05, 0.2, z)
+		neon(parent, Vector3.new(0.2,0.5,0.9), at.Position, Color3.fromRGB(255,20,20)).CFrame = at
+	end
 	-- タイヤ（4輪）
 	for _, offset in ipairs({
-		Vector3.new(-3,-1,-1.5), Vector3.new(3,-1,-1.5),
-		Vector3.new(-3,-1,1.5),  Vector3.new(3,-1,1.5),
+		Vector3.new(-2.6,-0.4,-1.8), Vector3.new(2.6,-0.4,-1.8),
+		Vector3.new(-2.6,-0.4,1.8),  Vector3.new(2.6,-0.4,1.8),
 	}) do
 		local tire = Instance.new("Part")
-		tire.Size = Vector3.new(0.8,1.8,1.8); tire.CFrame = cf * CFrame.new(offset)
+		tire.Size = Vector3.new(0.8,1.8,1.8); tire.CFrame = cf * CFrame.new(offset) * CFrame.Angles(0, math.rad(90), 0)
 		tire.Anchored = true; tire.Color = Color3.fromRGB(20,20,20)
 		tire.Material = Enum.Material.SmoothPlastic; tire.Shape = Enum.PartType.Cylinder
 		tire.Parent = parent
@@ -383,15 +404,17 @@ function MapModule.buildMap(mapParent)
 	--   露出を少し下げ、色補正で彩度と締まりを足すことで、
 	--   「暗い街に色つきの看板が浮かぶ」絵に寄せる。
 	-- ============================================
-	Lighting.Ambient        = Color3.fromRGB(32, 20, 52)
-	Lighting.Brightness     = 0.3
+	-- 【実機検証で発見】暗すぎて道路や植木が真っ黒に見え、小さい子には怖い印象だった。
+	--   夜の雰囲気は残しつつ、地面や建物の形が見える明るさまで上げている。
+	Lighting.Ambient        = Color3.fromRGB(112, 98, 150)
+	Lighting.Brightness     = 0.6
 	Lighting.FogColor       = Color3.fromRGB(18, 9, 36)
 	Lighting.FogEnd         = 300
 	Lighting.FogStart       = 110
 	Lighting.GlobalShadows  = true
-	Lighting.OutdoorAmbient = Color3.fromRGB(12, 7, 26)
+	Lighting.OutdoorAmbient = Color3.fromRGB(108, 96, 148)
 	Lighting.TimeOfDay      = "23:30:00"
-	Lighting.ExposureCompensation = -0.3   -- 全体の露出を少し下げて白飛びを止める
+	Lighting.ExposureCompensation = -0.1   -- 全体の露出を少し下げて白飛びを止める
 
 	-- 既存のエフェクトが残っていると二重にかかるので、一度片付けてから足す
 	for _, fx in ipairs(Lighting:GetChildren()) do
@@ -404,7 +427,7 @@ function MapModule.buildMap(mapParent)
 	local cc = Instance.new("ColorCorrectionEffect")
 	cc.Name       = "NeonGrade"
 	cc.Brightness = -0.02
-	cc.Contrast   = 0.16
+	cc.Contrast   = 0.06
 	cc.Saturation = 0.22
 	cc.TintColor  = Color3.fromRGB(226, 232, 255)   -- ごくわずかに青寄り
 	cc.Parent     = Lighting
@@ -430,7 +453,7 @@ function MapModule.buildMap(mapParent)
 	-- ============================================
 	-- 地面（アスファルト + 反射）
 	-- ============================================
-	p(map, Vector3.new(600,2,600), Vector3.new(0,-1,0), Color3.fromRGB(38,38,42))
+	p(map, Vector3.new(600,2,600), Vector3.new(0,-1,0), Color3.fromRGB(74,70,94))
 	-- 濡れたアスファルト反射
 	neon(map, Vector3.new(600,0.05,600), Vector3.new(0,0.03,0), Color3.fromRGB(20,20,60), 0.94)
 
@@ -451,10 +474,10 @@ function MapModule.buildMap(mapParent)
 	-- ============================================
 
 	-- 南北メインストリート
-	p(map, Vector3.new(36,0.3,600), Vector3.new(0,0.15,0), Color3.fromRGB(30,30,34), Enum.Material.SmoothPlastic)
+	p(map, Vector3.new(36,0.3,600), Vector3.new(0,0.15,0), Color3.fromRGB(62,60,78), Enum.Material.SmoothPlastic)
 	-- 東西道路
 	for _, z in ipairs({-120, 0, 120}) do
-		p(map, Vector3.new(600,0.3,28), Vector3.new(0,0.15,z), Color3.fromRGB(30,30,34), Enum.Material.SmoothPlastic)
+		p(map, Vector3.new(600,0.3,28), Vector3.new(0,0.15,z), Color3.fromRGB(62,60,78), Enum.Material.SmoothPlastic)
 	end
 
 	-- 車線マーキング（黄色センターライン）
@@ -498,12 +521,22 @@ function MapModule.buildMap(mapParent)
 		end
 	end
 
-	-- 中央分離帯の植込み（南北）
+	-- 中央分離帯の花だん（南北）
+	-- 以前は木を植えていたが、夜は道の真ん中の黒い板に見えて邪魔だったので低い花だんにした
+	local flowerCols = {
+		Color3.fromRGB(255,120,190), Color3.fromRGB(255,225,90), Color3.fromRGB(150,215,255),
+	}
 	for z = -260, 260, 50 do
-		p(map, Vector3.new(4,1.2,10), Vector3.new(0,0.6,z), Color3.fromRGB(20,70,20), Enum.Material.Grass)
-		-- 街路樹
-		p(map, Vector3.new(0.8,6,0.8), Vector3.new(0,3,z), Color3.fromRGB(60,40,20), Enum.Material.Wood)
-		p(map, Vector3.new(5,4,5), Vector3.new(0,7,z), Color3.fromRGB(20,60,20), Enum.Material.Grass)
+		-- 交差点の中には置かない
+		if math.min(math.abs(z), math.abs(z-120), math.abs(z+120)) > 22 then
+			p(map, Vector3.new(3,0.8,10), Vector3.new(0,0.4,z), Color3.fromRGB(80,170,90), Enum.Material.Grass)
+			for i = -2, 2 do
+				local flower = p(map, Vector3.new(0.9,0.9,0.9), Vector3.new(i % 2 == 0 and 0.7 or -0.7, 1.2, z + i*2),
+					flowerCols[(i + 2) % #flowerCols + 1])
+				flower.Shape = Enum.PartType.Ball
+				flower.CanCollide = false
+			end
+		end
 	end
 
 	-- ============================================
@@ -513,6 +546,26 @@ function MapModule.buildMap(mapParent)
 		streetLight(map, Vector3.new(-22,0,z))
 		streetLight(map, Vector3.new(22,0,z))
 	end
+	-- 【実機検証で発見】建物のうらと すきまが真っ暗で、小さい子には怖く、道も分からなかった。
+	--   → うかぶ ちょうちんで照らす（当たり判定なし。すきまの位置は GuideModule の GAPS と同じ）
+	local lanternCols = {
+		Color3.fromRGB(255,190,110), Color3.fromRGB(255,150,190), Color3.fromRGB(150,210,255),
+	}
+	local lanternNo = 0
+	local function lantern(x, z)
+		lanternNo += 1
+		local col  = lanternCols[lanternNo % #lanternCols + 1]
+		local ball = neon(map, Vector3.new(2.4,2.4,2.4), Vector3.new(x,11,z), col, 0.1)
+		ball.Shape = Enum.PartType.Ball
+		light(ball, 34, 1.6, col)
+	end
+	for z = -210, 210, 60 do
+		lantern(-100, z)
+		lantern(100, z)
+	end
+	for _, z in ipairs({-155, -95, 20, 88, 152}) do lantern(-60, z) end
+	for _, z in ipairs({-152, -95, 29, 88, 155}) do lantern(60, z) end
+
 	for z = -240, 240, 60 do
 		hydrant(map, Vector3.new(-22,0,z+10))
 		hydrant(map, Vector3.new(22,0,z-10))
@@ -525,29 +578,45 @@ function MapModule.buildMap(mapParent)
 	-- ============================================
 	local carColors = {
 		Color3.fromRGB(200,30,30), Color3.fromRGB(30,30,180),
-		Color3.fromRGB(20,20,20),  Color3.fromRGB(180,180,180),
-		Color3.fromRGB(200,150,0), Color3.fromRGB(0,120,60),
+		Color3.fromRGB(240,120,170), Color3.fromRGB(200,200,205),
+		Color3.fromRGB(230,170,0), Color3.fromRGB(0,140,80),
 	}
-	for z = -220, 220, 28 do
-		if math.abs(z) > 20 then
-			car(map, Vector3.new(-22,1,z), 0, carColors[math.random(#carColors)])
-			car(map, Vector3.new(22,1,z),  180, carColors[math.random(#carColors)])
+	-- 【実機検証で発見】歩道に横向きで置いていたため、やじるし通りに歩くと車にぶつかった。
+	--   → 車道のはしに、道にそって停める。交差点・トランポリン・けいさつの前はあける。
+	for z = -136, 220, 28 do
+		if math.abs(z) > 45 and math.abs(math.abs(z) - 120) > 22 then
+			car(map, Vector3.new(-15.3,1.3,z), 90,  carColors[math.random(#carColors)])
+			car(map, Vector3.new(15.3,1.3,z),  -90, carColors[math.random(#carColors)])
 		end
 	end
 
+	-- 交差点の信号機は置かない。片面にしかランプがなく、反対側からは
+	-- 視界をふさぐ黒い箱に見えて邪魔だったため（飾りなので遊びには影響しない）
+
 	-- ============================================
-	-- トラフィックライト（交差点）
+	-- トランポリン（とびあがる処理は本人の画面側。"Trampoline" タグを見る）
 	-- ============================================
-	for _, corner in ipairs({
-		Vector3.new(-20,0,-120), Vector3.new(20,0,-120),
-		Vector3.new(-20,0,0),    Vector3.new(20,0,0),
-		Vector3.new(-20,0,120),  Vector3.new(20,0,120),
-	}) do
-		p(map, Vector3.new(0.5,10,0.5), corner+Vector3.new(0,5,0), Color3.fromRGB(60,60,60), Enum.Material.Metal)
-		local box = p(map, Vector3.new(2,5,2), corner+Vector3.new(0,11,0), Color3.fromRGB(20,20,20))
-		neon(map, Vector3.new(1.2,1.2,0.2), (CFrame.new(corner)+Vector3.new(0,13,-1.1)).Position, Color3.fromRGB(255,30,30))
-		neon(map, Vector3.new(1.2,1.2,0.2), (CFrame.new(corner)+Vector3.new(0,11,-1.1)).Position, Color3.fromRGB(255,200,0))
-		neon(map, Vector3.new(1.2,1.2,0.2), (CFrame.new(corner)+Vector3.new(0,9,-1.1)).Position, Color3.fromRGB(0,220,50))
+	for i, pos in ipairs(GameData.Trampolines) do
+		local col = i % 2 == 0 and Color3.fromRGB(0,210,255) or Color3.fromRGB(255,80,200)
+		local pad = Instance.new("Part")
+		pad.Name = "Trampoline"; pad.Shape = Enum.PartType.Cylinder
+		pad.Size = Vector3.new(0.5, 7, 7)
+		pad.CFrame = CFrame.new(pos + Vector3.new(0,0.5,0)) * CFrame.Angles(0,0,math.rad(90))
+		pad.Anchored = true; pad.CanCollide = false; pad.CanQuery = false
+		pad.CastShadow = false
+		pad.Material = Enum.Material.Neon; pad.Color = col; pad.Transparency = 0.15
+		pad.Parent = map
+		CollectionService:AddTag(pad, "Trampoline")
+
+		local bill = Instance.new("BillboardGui")
+		-- 台は横倒しの円柱なので、台から見た X がわ が上になる
+		bill.Size = UDim2.new(7,0,1.6,0); bill.StudsOffsetWorldSpace = Vector3.new(4,0,0)
+		bill.MaxDistance = Constants.Label.NPC_DIST; bill.Parent = pad
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.new(1,0,1,0); lbl.BackgroundTransparency = 1
+		lbl.Text = "ぴょーん！"; lbl.TextColor3 = Color3.new(1,1,1)
+		lbl.TextStrokeTransparency = 0.2; lbl.TextScaled = true
+		lbl.Font = Enum.Font.GothamBold; lbl.Parent = bill
 	end
 
 	-- ============================================
@@ -601,7 +670,11 @@ function MapModule.buildMap(mapParent)
 		{Vector3.new(37,14,55),    "🐾 ペットショップ",       Color3.fromRGB(255,80,200)},
 		{Vector3.new(37,20,125),   "🍩 ドーナツやさん",       Color3.fromRGB(0,180,255)},
 	}
-	for _, s in ipairs(signs) do neonSign(map, s[1], s[2], s[3]) end
+	-- 板の半分は店の壁に埋まっているので、文字は板のすぐ上・道路側へ7studずらして出す
+	for _, s in ipairs(signs) do
+		local towardRoad = s[1].X < 0 and 7 or -7
+		neonSign(map, s[1], s[2], s[3], nil, nil, Vector3.new(towardRoad, 4.2, 0))
+	end
 
 	-- ============================================
 	-- 路地裏（両脇）
@@ -638,7 +711,7 @@ function MapModule.buildMap(mapParent)
 	end
 	-- 階段
 	for st = 1, 5 do
-		p(policeFolder, Vector3.new(55,0.5,2), Vector3.new(0,st*0.6,-191+st*2), Color3.fromRGB(190,190,195))
+		p(policeFolder, Vector3.new(55,0.5,2), Vector3.new(0,(6-st)*0.6,-191+st*2), Color3.fromRGB(190,190,195))
 	end
 	-- 窓
 	for row = 1, 5 do
@@ -653,7 +726,8 @@ function MapModule.buildMap(mapParent)
 	--   スポーン直後の視界がほぼ真っ白になっていた。
 	--   建物の輪郭をなぞる細い青ラインに置き換える。
 	neon(policeFolder, Vector3.new(70,0.4,1.2), Vector3.new(0,0.5,-190), Color3.fromRGB(30,100,255), 0.35)
-	neonSign(policeFolder, Vector3.new(0,37,-215), "🚓 けいさつ", Color3.fromRGB(60,140,255), Vector3.new(20,4,0.4))
+	neonSign(policeFolder, Vector3.new(0,37,-215), "🚓 けいさつ", Color3.fromRGB(60,140,255), Vector3.new(20,4,0.4),
+		Constants.Label.BASE_DIST, Vector3.new(0,4.2,0))
 	-- 国旗
 	p(policeFolder, Vector3.new(0.4,18,0.4), Vector3.new(-28,9,-192), Color3.fromRGB(100,100,100), Enum.Material.Metal)
 	-- 駐車中のパトカー
@@ -666,17 +740,13 @@ function MapModule.buildMap(mapParent)
 		0, -215, 60, 45, 14, Color3.fromRGB(90,95,105), Color3.fromRGB(160,160,165))
 	-- 受付カウンター
 	p(policeInt, Vector3.new(25,1.5,4), Vector3.new(0,INTERIOR_Y+1.5,-215), Color3.fromRGB(100,80,60), Enum.Material.WoodPlanks)
-	-- 独房の格子
-	for i = 0, 5 do
-		p(policeInt, Vector3.new(0.2,12,0.2), Vector3.new(-20+i*3, INTERIOR_Y+6, -200), Color3.fromRGB(60,60,60), Enum.Material.Metal)
-	end
 	-- 証拠ロッカー
 	for i = -2, 2 do
 		p(policeInt, Vector3.new(3,8,1.5), Vector3.new(i*4, INTERIOR_Y+4.5, -238), Color3.fromRGB(60,70,80))
 		neon(policeInt, Vector3.new(2.5,0.3,0.3), Vector3.new(i*4, INTERIOR_Y+8.5, -237.5), Color3.fromRGB(0,100,255), 0.1)
 	end
 	neonSign(policeInt, Vector3.new(0,INTERIOR_Y+12,-235), "🚓 おまわりさんの へや", Color3.fromRGB(60,140,255), Vector3.new(14,3,0.4))
-	makeDoor(policeFolder, Vector3.new(0,2.5,-191), policeSpawn, Vector3.new(0,0,-191), policeInt, Color3.fromRGB(0,100,255))
+	makeDoor(policeFolder, Vector3.new(6,2.5,-188.5), policeSpawn, Vector3.new(6,1,-172), policeInt, Color3.fromRGB(0,100,255))
 
 	-- ============================================
 	-- マフィアアジト（南東）
@@ -697,7 +767,8 @@ function MapModule.buildMap(mapParent)
 		neon(mafiaFolder, Vector3.new(5,0.1,0.1), Vector3.new(143+i*5.5+2.75,5.8,162), Color3.fromRGB(255,0,0), 0.1)
 	end
 	neon(mafiaFolder, Vector3.new(55,0.4,45.5), Vector3.new(170,0.5,163), Color3.fromRGB(180,0,0), 0.15)
-	neonSign(mafiaFolder, Vector3.new(170,32,185), "🧭 たんけん きち", Color3.fromRGB(255,150,40), Vector3.new(18,4,0.4))
+	neonSign(mafiaFolder, Vector3.new(170,32,185), "🧭 たんけん きち", Color3.fromRGB(255,150,40), Vector3.new(18,4,0.4),
+		Constants.Label.BASE_DIST, Vector3.new(0,4.2,0))
 	-- 黒いSUV
 	car(mafiaFolder, Vector3.new(155,1,165), 90, Color3.fromRGB(15,15,15), Color3.fromRGB(10,10,10))
 	car(mafiaFolder, Vector3.new(185,1,165), 90, Color3.fromRGB(15,15,15), Color3.fromRGB(10,10,10))
@@ -721,7 +792,8 @@ function MapModule.buildMap(mapParent)
 	-- 作戦テーブル
 	neon(mafiaInt, Vector3.new(10,0.3,6), Vector3.new(185,INTERIOR_Y+1.6,185), Color3.fromRGB(0,120,30), 0.1)
 	neonSign(mafiaInt, Vector3.new(170,INTERIOR_Y+10,167), "🗺️ たからの ちず ルーム", Color3.fromRGB(255,150,40), Vector3.new(16,3,0.4))
-	makeDoor(mafiaFolder, Vector3.new(170,2.5,163), mafiaSpawn, Vector3.new(170,0,163), mafiaInt, Color3.fromRGB(220,0,0))
+	-- 出口は建物の外（道がわ）。以前は壁の中に出てしまっていた
+	makeDoor(mafiaFolder, Vector3.new(170,2.5,160.5), mafiaSpawn, Vector3.new(162,1,146), mafiaInt, Color3.fromRGB(220,0,0))
 
 	-- ============================================
 	-- ナイトクラブ街（南西）
@@ -739,7 +811,8 @@ function MapModule.buildMap(mapParent)
 	p(clubFolder, Vector3.new(1,10,1),    Vector3.new(-176,5,-162.6),  Color3.fromRGB(30,20,40))
 	p(clubFolder, Vector3.new(1,10,1),    Vector3.new(-164,5,-162.6),  Color3.fromRGB(30,20,40))
 	-- 看板
-	neonSign(clubFolder, Vector3.new(-170,25,-185), "🎵 ダンスホール", Color3.fromRGB(255,0,200), Vector3.new(20,4,0.4))
+	neonSign(clubFolder, Vector3.new(-170,25,-185), "🎵 ダンスホール", Color3.fromRGB(255,0,200), Vector3.new(20,4,0.4),
+		Constants.Label.BASE_DIST, Vector3.new(0,4.2,0))
 	-- クラブライト（外）
 	for i, c in ipairs(stripeCols) do
 		local a = math.rad((i-1)*90)
@@ -775,18 +848,20 @@ function MapModule.buildMap(mapParent)
 			20, 6, c)
 	end
 	neonSign(clubInt, Vector3.new(-170,INTERIOR_Y+10,-163), "🎵 おどろう！", Color3.fromRGB(255,0,200), Vector3.new(14,3,0.4))
-	makeDoor(clubFolder, Vector3.new(-170,2.5,-163), clubSpawn, Vector3.new(-170,0,-163), clubInt, Color3.fromRGB(255,0,200))
+	-- 以前は とびらが壁の中にあって入れなかったので、壁の外へ出した
+	makeDoor(clubFolder, Vector3.new(-170,2.5,-156), clubSpawn, Vector3.new(-162,1,-142), clubInt, Color3.fromRGB(255,0,200))
 
 	-- ============================================
-	-- ATM / 強盗ターゲット
+	-- ひかる はこ（たんけんかの 最初のミッションの めじるし）
 	-- ============================================
-	local atm = p(map, Vector3.new(2,4,1.5), Vector3.new(40,2.5,20), Color3.fromRGB(50,50,55), Enum.Material.Metal)
+	local atm = p(map, Vector3.new(2,4,1.5), Vector3.new(40,2.5,20), Color3.fromRGB(130,90,190))
 	atm.Name = "ATM_Target"; atm:SetAttribute("type", "heist_atm")
 	neon(map, Vector3.new(1.6,2.2,0.2), Vector3.new(40,2.6,19.3), Color3.fromRGB(0,160,80), 0.1)
 	local atmBill = Instance.new("BillboardGui"); atmBill.Size = UDim2.new(0,100,0,28)
-	atmBill.StudsOffset = Vector3.new(0,3,0); atmBill.Parent = atm
+	atmBill.StudsOffset = Vector3.new(0,3,0)
+	atmBill.MaxDistance = Constants.Label.DOOR_DIST; atmBill.Parent = atm
 	local atmLbl = Instance.new("TextLabel"); atmLbl.Size = UDim2.new(1,0,1,0)
-	atmLbl.BackgroundTransparency = 1; atmLbl.Text = "🏧 ATM"
+	atmLbl.BackgroundTransparency = 1; atmLbl.Text = "✨ ひかる はこ"
 	atmLbl.TextColor3 = Color3.fromRGB(0,255,100); atmLbl.TextScaled = true
 	atmLbl.Font = Enum.Font.GothamBold; atmLbl.Parent = atmBill
 

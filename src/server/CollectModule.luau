@@ -81,7 +81,10 @@ function CollectModule.init(parent, deps)
 	folder.Parent = parent
 	onCollect = deps.onCollect
 
-	for _, pos in ipairs(GameData.StarSpots) do
+	local spots = table.clone(GameData.StarSpots)
+	table.move(GameData.InteriorStarSpots, 1, #GameData.InteriorStarSpots, #spots + 1, spots)
+
+	for _, pos in ipairs(spots) do
 		local star = makeStar(pos)
 		table.insert(stars, star)
 
@@ -99,7 +102,7 @@ function CollectModule.init(parent, deps)
 		end)
 	end
 
-	print(string.format("⭐ スター %d こ 配置完了", #GameData.StarSpots))
+	print(string.format("⭐ スター %d こ 配置完了", #spots))
 end
 
 -- ============================================

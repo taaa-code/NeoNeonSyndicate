@@ -151,10 +151,11 @@ function Utils.levelFromXP(xp, base, pow, maxLevel)
 end
 
 -- ============================================
--- 現在日付キー（デイリーリワード判定用・UTC）
+-- 現在日付キー（デイリーリワード判定用・日本時間）
+-- UTC のままだと「きょうの もくひょう」が朝9時に切り替わってしまうため、9時間足す
 -- ============================================
 function Utils.dayKey(unixTime)
-	return math.floor((unixTime or os.time()) / 86400)
+	return math.floor(((unixTime or os.time()) + 9 * 3600) / 86400)
 end
 
 return Utils

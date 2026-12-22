@@ -268,7 +268,7 @@ function MissionModule.failMission(player, reason)
 	deps.missionEndEvent:FireClient(player, {
 		success = false,
 		name    = active.mission.name,
-		reason  = reason or "失敗",
+		reason  = reason or "ざんねん",
 	})
 end
 
@@ -332,7 +332,7 @@ end
 -- ============================================
 function MissionModule.abort(player, reason)
 	if activeMissions[player.UserId] then
-		MissionModule.failMission(player, reason or "中断")
+		MissionModule.failMission(player, reason or "おやすみ")
 	end
 end
 

@@ -243,7 +243,19 @@ MissionModule.init({
 })
 
 -- ============================================
--- なかま（勢力）を えらぶ
+-- まちの まんなかに立たせる（最初のミッションの方を向く）
+-- 友だちと重ならないよう、少しだけ場所をずらす
+-- ============================================
+local function placeInTown(root, faction)
+	local pos  = faction.spawnPos + Vector3.new(math.random(-20, 20) / 10, 0, math.random(-15, 15) / 10)
+	local look = Vector3.new(faction.lookAt.X, pos.Y, faction.lookAt.Z)
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.CFrame = CFrame.lookAt(pos, look)
+end
+
+-- ============================================
+-- なかま（勢力）を えらぶ・かえる
+-- かえても ⭐・ペット・レベルは そのまま
 -- ============================================
 joinFactionEvent.OnServerEvent:Connect(function(player, factionId)
 	if not passRateLimit(player) then return end
@@ -254,22 +266,23 @@ joinFactionEvent.OnServerEvent:Connect(function(player, factionId)
 	local data = DataModule.get(player)
 	if not data then return end
 
-	if data.factionId ~= 0 then
-		notifyEvent:FireClient(player, "もう えらんでいるよ", "warn")
-		return
-	end
+	if data.factionId == id then return end   -- 同じ なかまなら何もしない
 
 	local faction = GameData.Factions[id]
 	if not faction then return end
+
+	-- べつの なかまに かえるときは、いまのミッションを終わらせてから
+	if data.factionId ~= 0 then
+		MissionModule.abort(player, "なかまを かえたよ")
+		FactionModule.removeMember(data.factionId, player)
+	end
 
 	data.factionId = id
 	DataModule.markDirty(player)
 	FactionModule.addMember(id, player)
 
 	local root = Utils.getRoot(player)
-	if root then
-		root.CFrame = CFrame.new(faction.spawnPos + Vector3.new(0, 3, 0))
-	end
+	if root then placeInTown(root, faction) end
 
 	updateUIEvent:FireClient(player, hudPayload(data, not data.tutorialDone))
 
@@ -392,7 +405,12 @@ end
 -- ============================================
 -- プレイヤー参加
 -- ============================================
-Players.PlayerAdded:Connect(function(player)
+local joined = setmetatable({}, { __mode = "k" })   -- 二重に処理しないための印
+
+local function onPlayerAdded(player)
+	if joined[player] then return end
+	joined[player] = true
+
 	local data, safeMode = DataModule.load(player)
 
 	if not player.Parent then
@@ -414,6 +432,7 @@ Players.PlayerAdded:Connect(function(player)
 
 		humanoid.MaxHealth = GameData.PLAYER_MAX_HP
 		humanoid.Health    = GameData.PLAYER_MAX_HP
+		humanoid.WalkSpeed = Constants.Player.WALK_SPEED
 
 		task.wait(1.5)
 
@@ -426,9 +445,7 @@ Players.PlayerAdded:Connect(function(player)
 		else
 			local faction = GameData.Factions[d.factionId]
 			local root = character:FindFirstChild("HumanoidRootPart")
-			if faction and root then
-				root.CFrame = CFrame.new(faction.spawnPos + Vector3.new(0, 3, 0))
-			end
+			if faction and root then placeInTown(root, faction) end
 			-- 復帰時はチュートリアルを出さない
 			updateUIEvent:FireClient(player, hudPayload(d, false))
 		end
@@ -465,7 +482,13 @@ Players.PlayerAdded:Connect(function(player)
 	if player.Character then
 		task.spawn(onCharacter, player.Character)
 	end
-end)
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+-- この処理をつなぐ前に入室していた人も取りこぼさない
+for _, player in ipairs(Players:GetPlayers()) do
+	task.spawn(onPlayerAdded, player)
+end
 
 -- ============================================
 -- プレイヤー退出

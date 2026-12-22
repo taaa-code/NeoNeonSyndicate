@@ -238,6 +238,7 @@ local function makeNPCModel(data, parent)
 	local bill = Instance.new("BillboardGui")
 	bill.Size        = UDim2.new(0, 180, 0, 40)
 	bill.StudsOffset = Vector3.new(0, headS/2 + 1.5, 0)
+	bill.MaxDistance = Constants.Label.NPC_DIST
 	bill.Parent      = head
 	local nl = Instance.new("TextLabel")
 	nl.Size                   = UDim2.new(1,0,1,0)

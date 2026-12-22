@@ -21,6 +21,7 @@ local TweenService      = game:GetService("TweenService")
 local RunService        = game:GetService("RunService")
 local GuiService        = game:GetService("GuiService")
 local CollectionService = game:GetService("CollectionService")
+local StarterGui        = game:GetService("StarterGui")
 
 local player    = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -32,6 +33,7 @@ local UIModule       = require(script.UIModule)
 local SoundModule    = require(script.SoundModule)
 local TutorialModule = require(script.TutorialModule)
 local MissionProps   = require(script.MissionProps)
+local GuideModule    = require(script.GuideModule)
 
 local C = UIModule.Colors
 
@@ -75,6 +77,12 @@ screenGui.DisplayOrder    = 10
 screenGui.Parent          = playerGui
 
 local notifier = UIModule.createNotifier(screenGui, isMobile)
+
+-- 【実機検証で発見】Roblox 標準のプレイヤー一覧（右上）が ミッションパネルに重なって
+--   文字が読めなかったので消す
+pcall(function()
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+end)
 
 -- ============================================
 -- クライアント状態
@@ -266,6 +274,23 @@ UIModule.label({
 	textSize = isMobile and 18 or 24,
 	zIndex = 32,
 })
+
+-- なかまを かえるために開いたときだけ出す「もどる」
+local selectBackBtn = UIModule.button({
+	parent = selectPanel,
+	text   = "もどる",
+	size   = UDim2.new(0, isMobile and 76 or 110, 0, isMobile and 32 or 42),
+	pos    = UDim2.new(1, -12, 0, 12),
+	anchor = Vector2.new(1, 0),
+	color  = C.bgRaised,
+	radius = 16,
+	textSize = isMobile and 15 or 19,
+	zIndex = 34,
+})
+selectBackBtn.Visible = false
+selectBackBtn.Activated:Connect(function()
+	factionSelect.Visible = false
+end)
 
 for i = 1, 3 do
 	local f = GameData.Factions[i]
@@ -588,7 +613,8 @@ local activeObjective = UIModule.label({
 })
 local activeTimer = UIModule.label({
 	parent = activeBar, text = "00:00",
-	size = UDim2.new(0.22, 0, 0, 28), pos = UDim2.new(0.7, 0, 0, 10),
+	-- 「やめる」ボタンの左どなり（割合で置くと画面幅しだいで重なる）
+	size = UDim2.new(0, 72, 0, 28), pos = UDim2.new(1, -136, 0, 6),
 	color = C.gold, bold = true,
 	textSize = isMobile and 18 or 22, zIndex = 13,
 })
@@ -659,6 +685,7 @@ targetRing.Parent       = workspace
 
 local function setObjectiveTarget(pos)
 	state.activeTarget = pos
+	GuideModule.setTarget(pos)
 	if pos then
 		markerAdorn.Position = pos + Vector3.new(0, 7, 0)
 		marker.Enabled = true
@@ -945,6 +972,10 @@ local BIG = isMobile and 60 or 72
 --     そこにボタンがあると歩こうとした指でボタンを押してしまう。
 local function roundButtonPos(index)
 	if isMobile then
+		-- 3つめを縦に並べると移動スティックの場所に入るので、2列目に置く
+		if index == 3 then
+			return UDim2.new(0, 12 + BIG + 10, 0, TOPBAR_H + 8)
+		end
 		return UDim2.new(0, 12, 0, TOPBAR_H + 8 + (index - 1) * (BIG + 10))
 	end
 	return UDim2.new(0, 16 + (index - 1) * (BIG + 14), 1, -(BIG + 24))
@@ -978,6 +1009,21 @@ end
 local missionBtn = roundButton("📋", "ミッション", 1, C.bgCard)
 local petBtn     = roundButton("🐾", "ペット", 2, Color3.fromRGB(150, 40, 110))
 
+local changeBtn  = roundButton("😊", "なかま", 3, Color3.fromRGB(30, 100, 150))
+
+-- なかまを かえる（⭐・ペット・レベルは そのまま）
+changeBtn.MouseButton1Click:Connect(function()
+	if TutorialModule.isActive() then return end
+	if factionSelect.Visible then
+		factionSelect.Visible = false
+		return
+	end
+	shop.Visible = false
+	selectBackBtn.Visible = true
+	factionSelect.Visible = true
+	UIModule.popIn(selectPanel, selectPanel.Size)
+end)
+
 missionBtn.MouseButton1Click:Connect(toggleMissionPanel)
 petBtn.MouseButton1Click:Connect(function()
 	if shop.Visible then closeShop() else openShop() end
@@ -987,6 +1033,7 @@ if isConsole then
 	GuiService.AutoSelectGuiEnabled = false
 	missionBtn.Selectable = true
 	petBtn.Selectable = true
+	changeBtn.Selectable = true
 end
 
 -- ============================================
@@ -1009,10 +1056,69 @@ RunService.RenderStepped:Connect(function()
 end)
 
 -- ============================================
+-- トランポリン（自分のキャラは自分の画面で動いているので、ここで はねさせる）
+-- ============================================
+local lastBounce = 0
+local function setupTrampoline(pad)
+	if not pad:IsA("BasePart") then return end
+	pad.Touched:Connect(function(hit)
+		local char = player.Character
+		if not char or not hit:IsDescendantOf(char) then return end
+		-- ペットも Character の中にいるので、ペットが触れただけでは はねない
+		if hit.Parent ~= char then return end
+		local root = char:FindFirstChild("HumanoidRootPart")
+		local hum  = char:FindFirstChildOfClass("Humanoid")
+		if not root or not hum or hum.Health <= 0 then return end
+		if os.clock() - lastBounce < 0.5 then return end
+		lastBounce = os.clock()
+
+		local v = root.AssemblyLinearVelocity
+		hum:ChangeState(Enum.HumanoidStateType.Freefall)
+		root.AssemblyLinearVelocity = Vector3.new(v.X * 0.4, Constants.Player.BOUNCE_SPEED, v.Z * 0.4)
+		SoundModule.playSFX("bounce")
+	end)
+end
+for _, pad in ipairs(CollectionService:GetTagged("Trampoline")) do setupTrampoline(pad) end
+CollectionService:GetInstanceAddedSignal("Trampoline"):Connect(setupTrampoline)
+
+-- 街に立ったとき、カメラもキャラと同じ方（最初のミッションの方）へ向ける
+-- 【実機検証で発見】決まった時間だけ待つと、通信が遅いスマホでは キャラが移動する前に
+--   カメラを合わせてしまい、向きがずれた。→ 街のまんなかに着くまで待つ。
+local function faceForward(faction)
+	if not faction then return end
+	task.spawn(function()
+		local root
+		local limit = os.clock() + 4
+		repeat
+			task.wait(0.1)
+			root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		until (root and (root.Position - faction.spawnPos).Magnitude < 8) or os.clock() > limit
+
+		local camera = workspace.CurrentCamera
+		if not root or not camera then return end
+		task.wait(0.1)
+		local to = faction.lookAt - root.Position
+		local look = Vector3.new(to.X, 0, to.Z)
+		if look.Magnitude < 1 then return end
+		look = look.Unit
+
+		-- スマホの標準カメラは「前の向き」を覚えていて、CFrame を変えるだけでは元に戻される。
+		-- いったん Scriptable にして覚えた向きを捨てさせてから、標準（Custom）に返す
+		camera.CameraType = Enum.CameraType.Scriptable
+		task.wait(0.1)
+		camera.CFrame = CFrame.lookAt(
+			root.Position - look * 14 + Vector3.new(0, 6, 0),
+			root.Position + Vector3.new(0, 2, 0))
+		camera.CameraType = Enum.CameraType.Custom
+	end)
+end
+
+-- ============================================
 -- イベント受信（すべて yield しない）
 -- ============================================
 updateUIEvent.OnClientEvent:Connect(function(data)
 	if data.type == "showFactionSelect" then
+		selectBackBtn.Visible = false
 		factionSelect.Visible = true
 		UIModule.popIn(selectPanel, selectPanel.Size)
 
@@ -1038,6 +1144,7 @@ updateUIEvent.OnClientEvent:Connect(function(data)
 		UIModule.popIn(missionPanel, missionPanel.Size)
 
 		renderMissions(data.missions, 0)
+		faceForward(f)
 
 		local bgmKey = data.factionId == 1 and "police"
 			or data.factionId == 2 and "mafia" or "citizen"
@@ -1053,9 +1160,12 @@ updateUIEvent.OnClientEvent:Connect(function(data)
 				getPetButton = function() return petBtn end,
 				onComplete = function()
 					tutorialDoneEvent:FireServer()
+					changeBtn.Visible = true
 				end,
 			})
 		end
+		-- 案内のあいだは「なかま」ボタンを隠して、押す所を迷わせない
+		changeBtn.Visible = not TutorialModule.isActive()
 
 	elseif data.type == "missionList" then
 		renderMissions(data.missions, data.combo)
@@ -1163,7 +1273,7 @@ end)
 -- ============================================
 -- 起動
 -- ============================================
-SoundModule.startAmbient()
+SoundModule.preload()
 SoundModule.playBGM("main")
 
 print("🌃 ネオンタウン クライアント起動！")

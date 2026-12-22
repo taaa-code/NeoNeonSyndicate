@@ -40,6 +40,7 @@ local ringConn  = nil
 local C = nil            -- UIModule.Colors（init から渡される）
 local UI = nil           -- UIModule 本体
 local getPetButton = nil -- 最後のステップで光らせる 🐾 ボタン
+local getFirstButton = nil -- 最初のステップで光らせる「やる！」ボタン
 
 -- ============================================
 -- ステップ定義
@@ -48,7 +49,7 @@ local getPetButton = nil -- 最後のステップで光らせる 🐾 ボタン
 -- ============================================
 local STEPS = {
 	[1] = { text = "ようこそ！",           sub = "きいろく ひかっている「やる！」を おしてね" },
-	[2] = { text = "🎯 めじるしへ いこう！", sub = "そらの 🎯 と じめんの きいろい わを めざそう" },
+	[2] = { text = "🎯 めじるしへ いこう！", sub = "じめんの きいろい やじるしに ついていこう" },
 	[3] = { text = "やったね！",           sub = "⭐スターを もらったよ！" },
 	[4] = { text = "⭐で ペットを ゲット！", sub = "まちの ⭐を ひろって 🐾ボタンから ペットを かおう" },
 }
@@ -273,6 +274,7 @@ function TutorialModule.start(deps)
 	C  = UI.Colors
 	finishCb = deps.onComplete
 	getPetButton = deps.getPetButton
+	getFirstButton = deps.getFirstMissionButton
 
 	build(deps.screenGui, deps.isMobile)
 	active = true
@@ -315,10 +317,13 @@ function TutorialModule.onMissionEnded(success)
 	if not active then return end
 
 	if not success then
-		-- 失敗したら STEP2 に戻して、もう一度やらせる
-		step = 2
-		say(2)
-		if ui then ui.sub.Text = "もういちど やってみよう！" end
+		-- 失敗・中断したらミッションは終わっているので、STEP1 に戻して受け直してもらう
+		step = 1
+		say(1)
+		if ui then
+			ui.title.Text = "もういちど やってみよう！"
+		end
+		if getFirstButton then pointAt(getFirstButton()) end
 		return
 	end
 

@@ -163,13 +163,13 @@ function ProgressionModule.calcReward(userId, data, mission)
 
 	local parts = {}
 	if s.comboCount > 1 then
-		table.insert(parts, string.format("🔥 %dコンボ", s.comboCount))
+		table.insert(parts, string.format("🔥 %dれんぞく！", s.comboCount))
 	end
 
 	-- その日の初クリアはボーナス
 	if (data.daily.missionsToday or 0) == 0 then
 		multiplier *= M.DAILY_BONUS_MULT
-		table.insert(parts, "☀️ 本日初クリア")
+		table.insert(parts, "☀️ きょう はじめての クリア！")
 	end
 
 	local final = math.floor(mission.reward * multiplier)

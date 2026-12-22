@@ -32,7 +32,9 @@ GameData.Factions = {
 		accentColor  = Color3.fromRGB(90, 170, 255),
 		emoji        = "🚓",
 		description  = "まちを パトロールして みんなを たすけよう！",
-		spawnPos     = Vector3.new(10, 5, -175),
+		-- 全員が まちの まんなか（交差点）から始まる。友だちと すぐ会えて、⭐も近い。
+		spawnPos     = Vector3.new(9, 5, 12),
+		lookAt       = Vector3.new(28, 0, -50),   -- 最初のミッションの方を向いて始まる
 		basePos      = Vector3.new(0, 5, -200),
 		startMoney   = 0,
 		salaryPerMin = 0,
@@ -45,7 +47,8 @@ GameData.Factions = {
 		accentColor  = Color3.fromRGB(255, 190, 90),
 		emoji        = "🧭",
 		description  = "かくれた たからものを さがしに いこう！",
-		spawnPos     = Vector3.new(170, 5, 150),
+		spawnPos     = Vector3.new(0, 5, 14),
+		lookAt       = Vector3.new(40, 0, 20),
 		basePos      = Vector3.new(170, 5, 185),
 		startMoney   = 0,
 		salaryPerMin = 0,
@@ -58,7 +61,8 @@ GameData.Factions = {
 		accentColor  = Color3.fromRGB(255, 170, 210),
 		emoji        = "🍰",
 		description  = "おみせの おてつだいを して みんなを えがおに！",
-		spawnPos     = Vector3.new(-170, 5, -150),
+		spawnPos     = Vector3.new(-9, 5, 12),
+		lookAt       = Vector3.new(-28, 0, -35),
 		basePos      = Vector3.new(-170, 5, -185),
 		startMoney   = 0,
 		salaryPerMin = 0,
@@ -92,7 +96,7 @@ GameData.Missions = {
 		faction = 1, type = "reach", tier = 1,
 		description = "ちかくの みちまで あるいてみよう！",
 		reward = 5, risk = "低", timeLimit = 300,
-		location = Vector3.new(28, 0, -140),
+		location = Vector3.new(28, 0, -50),
 	},
 	{
 		id = "find_lost", name = "おとしものを とどけよう",
@@ -170,7 +174,7 @@ GameData.Missions = {
 		faction = 3, type = "work", tier = 1,
 		description = "おみせの まえで すこし おてつだいしよう。",
 		reward = 8, risk = "低", timeLimit = 300,
-		location = Vector3.new(-28, 0, -60),
+		location = Vector3.new(-28, 0, -35),
 	},
 	{
 		id = "work_bar", name = "ジュースを はこぼう",
@@ -242,6 +246,12 @@ GameData.StarSpots = {
 	Vector3.new(-28, 3, -150), Vector3.new(-28, 3, -110), Vector3.new(-28, 3, -70),
 	Vector3.new(-28, 3, -30),  Vector3.new(-28, 3, 10),   Vector3.new(-28, 3, 50),
 	Vector3.new(-28, 3, 90),   Vector3.new(-28, 3, 130),  Vector3.new(-28, 3, 170),
+	-- まちの まんなか（始まってすぐ拾える）
+	Vector3.new(9, 3, 24),   Vector3.new(-9, 3, 24),  Vector3.new(16, 3, 2),
+	Vector3.new(-16, 3, 2),  Vector3.new(9, 3, -18),  Vector3.new(-9, 3, -18),
+	-- トランポリンの上（とばないと とれない）
+	Vector3.new(13, 17, 32),  Vector3.new(-13, 17, 32),
+	Vector3.new(13, 17, -32), Vector3.new(-13, 17, -32),
 	-- 大通りの車線
 	Vector3.new(9, 3, -90),  Vector3.new(-9, 3, 30),  Vector3.new(9, 3, 150),
 	Vector3.new(-9, 3, -60), Vector3.new(9, 3, 70),   Vector3.new(-9, 3, 110),
@@ -255,6 +265,30 @@ GameData.StarSpots = {
 	Vector3.new(-15, 3, -168),  -- けいさつの まえ
 	Vector3.new(160, 3, 145), Vector3.new(180, 3, 145),  -- たんけん きちの まえ
 	Vector3.new(-160, 3, -145), Vector3.new(-180, 3, -145), -- ダンスホールの まえ
+}
+
+-- ============================================
+-- 建物の中の⭐（とびらに入った ごほうび）
+-- 部屋は上空（Y=500）にあるので、街の座標チェックの対象にはしない
+-- ============================================
+GameData.InteriorStarSpots = {
+	-- おまわりさんの へや
+	Vector3.new(12, 503, -205), Vector3.new(-14, 503, -210),
+	Vector3.new(20, 503, -225), Vector3.new(-20, 503, -228),
+	-- たからの ちず ルーム
+	Vector3.new(155, 503, 180), Vector3.new(158, 503, 198),
+	Vector3.new(182, 503, 198), Vector3.new(190, 503, 175),
+	-- ダンスホール
+	Vector3.new(-185, 503, -175), Vector3.new(-155, 503, -175),
+	Vector3.new(-185, 503, -192), Vector3.new(-155, 503, -192),
+}
+
+-- ============================================
+-- トランポリン（のると 高く とべる）
+-- ============================================
+GameData.Trampolines = {
+	Vector3.new(13, 0, 32),  Vector3.new(-13, 0, 32),
+	Vector3.new(13, 0, -32), Vector3.new(-13, 0, -32),
 }
 
 -- ============================================
