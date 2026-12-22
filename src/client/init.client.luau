@@ -31,6 +31,7 @@ local Utils          = require(ReplicatedStorage.Shared.Utils)
 local UIModule       = require(script.UIModule)
 local SoundModule    = require(script.SoundModule)
 local TutorialModule = require(script.TutorialModule)
+local MissionProps   = require(script.MissionProps)
 
 local C = UIModule.Colors
 
@@ -1094,6 +1095,7 @@ missionStartEvent.OnClientEvent:Connect(function(m)
 	activeName.Text      = "🎯 " .. m.name
 	activeObjective.Text = m.progress or ""
 	setObjectiveTarget(m.target)
+	MissionProps.start(m.prop, m.target)
 	startTimer(m.timeLimit)
 	UIModule.popIn(activeBar, activeBar.Size)
 	TutorialModule.onMissionStarted()
@@ -1113,6 +1115,7 @@ missionUpdateEvent.OnClientEvent:Connect(function(update)
 	end
 	if update.target then
 		setObjectiveTarget(update.target)
+		MissionProps.update(update.target, update.carrying)
 	end
 end)
 
@@ -1120,6 +1123,7 @@ missionEndEvent.OnClientEvent:Connect(function(result)
 	activeBar.Visible = false
 	stopTimer()
 	setObjectiveTarget(nil)
+	MissionProps.clear()
 	activeTimer.TextColor3 = C.gold
 
 	if result.success then

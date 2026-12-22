@@ -6,9 +6,9 @@
 
 $ErrorActionPreference = "Stop"
 
-$src = "C:\Users\Hisako\NeoNeonSyndicate\src"
-$mapSrc = [System.IO.File]::ReadAllText("$src\server\MapModule.luau", [System.Text.Encoding]::UTF8)
-$gdSrc  = [System.IO.File]::ReadAllText("$src\shared\GameData.luau",  [System.Text.Encoding]::UTF8)
+$src = Join-Path (Split-Path -Parent $PSScriptRoot) "src"
+$mapSrc = [System.IO.File]::ReadAllText("$src/server/MapModule.luau", [System.Text.Encoding]::UTF8)
+$gdSrc  = [System.IO.File]::ReadAllText("$src/shared/GameData.luau",  [System.Text.Encoding]::UTF8)
 
 $V3 = 'Vector3\.new\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)'
 $LINE = "------------------------------------------------------------------------------"

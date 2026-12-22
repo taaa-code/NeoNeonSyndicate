@@ -77,6 +77,12 @@ GameData.Territories = {}
 -- reward は ⭐スター の数。
 -- timeLimit はたっぷり取る（低学年は寄り道するのが楽しい）。
 -- risk は難しさ：低=かんたん / 中=ふつう / 高=むずかしい
+--
+-- 【追加できる項目（なくてもよい）】
+--   prop  : めじるしの場所に出す見た目。"puppy" / "donut" / "gem"
+--           （組み立ては src/client/MissionProps.luau。本人の画面にだけ出る）
+--   texts : 画面下に出す文章
+--           pickup = もらう前 / carry = はこんでいる間 / step = 「%d / %d」入りの進み具合
 -- ============================================
 GameData.Missions = {
 
@@ -107,6 +113,19 @@ GameData.Missions = {
 			Vector3.new(-28, 0, -120),
 		},
 	},
+	{
+		id = "lost_puppy", name = "まいごの わんこを さがそう",
+		faction = 1, type = "deliver", tier = 2,
+		description = "まいごの わんこを みつけて、ペットショップへ つれていこう！",
+		reward = 15, risk = "中", timeLimit = 360,
+		startPos = Vector3.new(-100, 0, 60),
+		endPos   = Vector3.new(28, 0, 60),
+		prop  = "puppy",
+		texts = {
+			pickup = "🐶 まいごの わんこを みつけよう！",
+			carry  = "🐾 ペットショップへ つれていこう！",
+		},
+	},
 
 	-- 🧭 たんけんか
 	{
@@ -130,6 +149,19 @@ GameData.Missions = {
 		reward = 25, risk = "高", timeLimit = 360,
 		startPos = Vector3.new(170, 0, 150),
 		endPos   = Vector3.new(100, 0, 60),
+	},
+	{
+		id = "rainbow_gems", name = "ひかる いしを あつめよう",
+		faction = 2, type = "patrol", tier = 2,
+		description = "まちに かくれた ひかる いしを 3つ みつけよう！",
+		reward = 20, risk = "中", timeLimit = 360,
+		checkpoints = {
+			Vector3.new(100, 0, 60),
+			Vector3.new(28, 0, 70),
+			Vector3.new(-100, 0, -20),
+		},
+		prop  = "gem",
+		texts = { step = "💎 ひかる いし %d / %d こ" },
 	},
 
 	-- 🍰 おみせやさん
@@ -157,6 +189,19 @@ GameData.Missions = {
 			Vector3.new(-28, 0, 120),
 			Vector3.new(-28, 0, -60),
 			Vector3.new(28, 0, -60),
+		},
+	},
+	{
+		id = "donut_delivery", name = "ドーナツの おとどけもの",
+		faction = 3, type = "deliver", tier = 2,
+		description = "ドーナツを もらって、ゲームセンターへ とどけよう！",
+		reward = 15, risk = "中", timeLimit = 360,
+		startPos = Vector3.new(28, 0, 120),
+		endPos   = Vector3.new(28, 0, -125),
+		prop  = "donut",
+		texts = {
+			pickup = "🍩 ドーナツやさんへ もらいに いこう！",
+			carry  = "🕹️ ゲームセンターへ とどけよう！",
 		},
 	},
 }

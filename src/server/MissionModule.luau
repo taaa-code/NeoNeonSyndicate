@@ -43,13 +43,15 @@ local function buildObjective(mission)
 			points  = mission.checkpoints,
 			index   = 1,
 			total   = #mission.checkpoints,
+			texts   = mission.texts,
 		}
-	elseif mission.type == "smuggle" and mission.startPos and mission.endPos then
+	elseif (mission.type == "smuggle" or mission.type == "deliver") and mission.startPos and mission.endPos then
 		return {
 			kind      = "deliver",
 			pickupPos = mission.startPos,
 			dropPos   = mission.endPos,
 			hasCargo  = false,
+			texts     = mission.texts,
 		}
 	elseif mission.type == "heist" then
 		return {
@@ -92,10 +94,15 @@ end
 -- ============================================
 local function objectiveText(obj)
 	-- 低学年向け：ひらがなで「いま何をすればいいか」だけを書く
+	-- ミッションに texts があれば、そのミッション専用の文章を使う
+	local texts = obj.texts or {}
 	if obj.kind == "waypoints" then
-		return string.format("🎯 チェックポイント %d / %d", obj.index - 1, obj.total)
+		return string.format(texts.step or "🎯 チェックポイント %d / %d", obj.index - 1, obj.total)
 	elseif obj.kind == "deliver" then
-		return obj.hasCargo and "🎯 とどけさきへ いこう！" or "📦 まずは にもつを もらいに いこう"
+		if obj.hasCargo then
+			return texts.carry or "🎯 とどけさきへ いこう！"
+		end
+		return texts.pickup or "📦 まずは にもつを もらいに いこう"
 	elseif obj.kind == "hold" then
 		if obj.elapsed <= 0 then
 			return "🎯 めじるしの そばで まっていてね"
@@ -195,6 +202,8 @@ function MissionModule.startMission(player, missionId, factionId)
 		type        = mission.type,
 		target      = objectiveTarget(objective),
 		progress    = objectiveText(objective),
+		prop        = mission.prop,          -- めじるしに出す見た目（なければ nil）
+		carrying    = false,
 	})
 
 	return true, "🎯 スタート！ " .. mission.name
@@ -303,6 +312,7 @@ function MissionModule._startTicker()
 					deps.missionUpdateEvent:FireClient(player, {
 						target   = objectiveTarget(active.objective),
 						progress = objectiveText(active.objective),
+						carrying = active.objective.hasCargo == true,
 					})
 				end
 			end

@@ -18,6 +18,8 @@
 
 - なかま：🚓おまわりさん / 🧭たんけんか / 🍰おみせやさん（内部 id は 1/2/3）
 - 通貨は ⭐（小さな数）。ころんでも何も失わない。
+- ミッションは なかまごとに4つ（合計12）。`prop` を付けると、めじるしに見た目が出る
+  （まいごの わんこ🐶／ひかる いし💎／ドーナツ🍩。**Studio での見た目は未確認**）
 - ⭐スター 37こ（拾うと +1、20秒で復活）
 - ペット 4種（わんこ・にゃんこ ⭐20、うさぎ ⭐50、ドラゴン ⭐150）。
   後ろをついてきて、近くの⭐を自動で拾う（高いペットほど範囲が広い）。
@@ -28,10 +30,12 @@
 ## フォルダ
 
 ```
-src/shared/   GameData（なかま・ミッション・ペット・⭐の場所・NPC）, Constants（調整値）, Utils
+src/shared/   GameData（なかま・ミッション・ペット・⭐の場所・NPC）, Constants（調整値）, Utils,
+              PetBuilder（ペットの見た目。サーバー・クライアント共通）
 src/server/   init.server（配線・Remote）, DataModule（保存）, MissionModule, ProgressionModule,
               CollectModule（⭐）, PetModule, MapModule, NPCModule, FactionModule, EconomyModule
-src/client/   init.client（HUD・ショップ）, UIModule, TutorialModule, SoundModule
+src/client/   init.client（HUD・ショップ）, UIModule, TutorialModule, SoundModule,
+              MissionProps（ミッションの見た目。本人の画面だけに出る飾り）
 tools/verify_coords.ps1   ミッション・NPC・⭐の座標が建物に埋まっていないかを調べる
 ```
 
@@ -65,5 +69,5 @@ tools/verify_coords.ps1   ミッション・NPC・⭐の座標が建物に埋ま
 ## 次にやること（候補）
 
 - Roblox にテスト公開して、データ保存（2回目のプレイ）を確認する
-- ミッションの種類を増やす／⭐集めの目標を増やす
+- ⭐集めの目標を増やす
 - `SoundModule` の音声IDを、実際に鳴る無料の音に差し替える
